@@ -350,3 +350,12 @@ test('clearing a validation result keeps the learning note and original receipt'
   assert.equal(receipt.learningNotes[0].validationPlan, '复测一次。')
   assert.equal(receipt.traceEvents.length, 1)
 })
+
+
+test('duplicate observed steps agree between live reduction and history replay', () => {
+  const events = Array.from({ length: 400 }, (_, seq) => ({ type: 'step/start', seq, time: seq, data: { turn: Math.floor(seq / 20), step: seq % 5 } }))
+  const live = events.reduce(reduceSessionEvent, emptyReceipt('dedup'))
+  const replay = rebuildReceipt('dedup', events)
+  assert.deepEqual(replay.activity.steps, live.activity.steps)
+  assert.equal(live.activity.steps.length, 100)
+})
