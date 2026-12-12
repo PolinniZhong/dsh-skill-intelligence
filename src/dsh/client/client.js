@@ -1,59 +1,34 @@
-// DSH Skill Intelligence（中文名：DSH Skill 智能实验室）— conversation view client.
 //
-// 命名分层（2026-10-02 品牌迁移；2026-10-02 短显示名）：**产品品牌**是 DSH Skill 智能实验室 /
-// DSH Skill Intelligence —— README 首屏、仓库描述、文档抬头用这一层；**DSH 会话里的短显示名**
-// 是 Skill 洞察 / Skill Insight —— 侧边栏、工作栏标签这类高频入口用这一层（见文件末尾
-// `conversation.view` 的 slot label）；**npm 包名**仍是 `dsh-skill-trace`（已发布，不能改）；
-// **技术概念** Skill Trace（本地加载证据）保留 —— 路由 `/skill-trace/*`、命名空间
-// `dsh-skill-trace`、`[data-plugin="dsh-skill-trace"]`、storage 结构都不随命名调整而改。
 //
-// This file is the *implementation*: a plain CommonJS module. It is bundled by
-// `scripts/build-client.mjs` into `dist/client.js`, which wraps it in the
-// `window.__ModuleLoader__.load({ id, factory })` registration the DSH web shell
-// expects. The bundle inlines every dependency that is not a platform seed word,
-// because the module table resolves only those (see docs/ARCHITECTURE.md).
 //
-// Never point `exports['./client']` at this file: the shell reads the client entry
-// verbatim and does not bundle it.
   const React = require('react')
 // 纯函数、无 node 内置依赖，所以能被内联进客户端。搜索必须和宿主用同一个谓词，
 // 否则「搜得到」会随请求发往哪一端而变化。
 const { matchesInstalledQuery } = require('../../core/installed-view.mjs')
-// 译文的寿命定在核心层：它是纯数据、没有 I/O，所以能单独测 —— 而不是埋在组件里，
 // 只能靠人眼在真实应用里切来切去地试。
 const { readCachedTranslation, translationCacheKey, writeCachedTranslation } = require('../../core/translation-cache.mjs')
-// 表格的解析规则只有一份：翻译校验拿它判「形状有没有被改坏」，渲染器拿它画 HTML 表格。
-// 两边各扫一遍行的话，迟早会在「什么算一张表」上分家，而分家时两道防线会同时失效。
 const { parseTableAt } = require('../../core/markdown-table.mjs')
 // 复刻的名字规则必须和宿主**同一条**：DSH 取 Skill 身份取的是 frontmatter 里的 `name`，
 // 前端先放行一个宿主会拒的名字，等于让用户填完表单才被退回来（v0.7 §十四）。
 const { CLONE_MAX_BYTES, CLONE_MODES, CLONE_SCOPES, cloneTargetName, isSkillName } = require('../../core/skill-clone.mjs')
-// 声明流程的状态词表来自核心层：它和 runtime-alignment 的五个关系一一对应，写在这里
-// 是为了让「界面说的」和「模型算的」是同一套词。
 const {
   FLOW_DECLARATION_NOTE, FLOW_EMPTY_TEXT, FLOW_TRUNCATED_TEXT, FLOW_UNAVAILABLE_TEXT,
   STEP_EVIDENCE_HEADINGS, STEP_EVIDENCE_NOTE,
   flowEvidenceLabel, flowEvidenceState, flowKindLabel,
 } = require('../../core/flow-evidence.mjs')
-// 框架与运行逻辑的说法同样来自核心层：它们是纯数据，能在没有浏览器的情况下断言，
 // 也就不会随某一次界面改动悄悄变形。
 const {
   DISCLOSURE_NOTE, FRAMEWORK_NOTE, FRAMEWORK_ROLES, FRAMEWORK_ROLE_LABELS, FRAMEWORK_ROLE_HINTS,
   FRAMEWORK_UNCLASSIFIED_LABEL,
 } = require('../../core/skill-framework.mjs')
 const { RUNTIME_LOGIC_NOTE } = require('../../core/skill-runtime-logic.mjs')
-// 实例验收（V0.10.0）：把「这次修改」变成一段能拿去真跑的真实任务。它零依赖、不读时间、
 // 不掷骰子 —— 同一份输入永远得到同一份 Prompt，规格里「必须能证明生成出来的 Prompt 真的是
-// 针对这次修改的」那条终验判据，只有在这种形态下才是可断言、可复核的。
 const {
   INSTANCE_TEST_GOAL_TEXT, INSTANCE_TEST_GOAL_TITLE, INSTANCE_TEST_HEADLINE, INSTANCE_TEST_LIMITATION_NOTE,
   INSTANCE_TEST_OBSERVATION_NOTE, INSTANCE_TEST_OBSERVATION_TITLE, INSTANCE_TEST_PROMPT_TITLE,
   INSTANCE_TEST_SCOPE_FOCUS, INSTANCE_TEST_UNAVAILABLE_MESSAGES, buildSkillInstanceTest,
 } = require('../../core/skill-instance-test.mjs')
 
-// 评测（V1.0）：把 V0.10 那份一次性任务升级成**可重复的 Case**，并把「这一次运行看到了什么」
-// 摆成四段证据。它同样是零依赖纯函数（只 import 实例验收那一支），客户端只负责画：
-// 判定由人点出来或 Agent 自报，条件与指纹由宿主取 —— 界面自己一个字都不判定、不聚合。
 const {
   EVALUATION_UNAVAILABLE_TEXT, EVALUATION_VERDICT_IDS, EVALUATION_VERDICT_LABELS,
   EVALUATION_SOURCE_IDS, EVALUATION_SOURCE_LABELS, EVALUATION_RUN_FIELD_LABELS,
@@ -74,8 +49,6 @@ const {
   EVIDENCE_TABLE_COLUMNS, buildSkillEvidence, buildEvidenceExport, evidenceRows,
 } = require('../../core/skill-evidence.mjs')
   const NS = 'dsh-skill-trace'
-  // Keep display copy in the client. Receipt facts, Skill definitions and
-  // user-authored notes stay untouched; only our own UI wording is localized.
   const EN = {
     '当前会话': 'Current session',
     '本次 Skill 使用记录': 'Skill usage this session',
@@ -123,9 +96,7 @@ const {
   const PAGE_KEY = 'dsh-skill-trace.last-page'
   // 宿主偏好文件里的 IA 版本号，与 `src/storage/preference-store.mjs`…（详见 docs/CLIENT-NOTES.md#page_key-01）
   const PREFERENCE_VERSION = 3
-  // 草稿缓冲随「我的 Skill」工作台一起退役：写草稿的编辑器（人工理解 / 验证结果 / 学习卡片）
   // 已经不在一级 IA 里（§4.2），所以 beforeunload 保护也就没有东西可保护了。顺带这是客户端
-  // 最后一处 `sessionStorage` —— 现在整份插件只读宿主的接口，不在浏览器里留任何键。
 
   function Icon({ name, size = 16 }) {
     const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }
@@ -174,37 +145,9 @@ function installStyles() {
     style.id = STYLE_ID
     style.textContent = `
       [data-plugin="dsh-skill-trace"]{
-      /* DSH Theme → DSH Alias → --st-* → DSH Skill Intelligence UI
-       *
-       * Every neutral, status and brand token resolves to a **DSH alias token** first; the
-       * literal is only the fallback for the abnormal case where the host token is absent.
-       * That is what makes Light/Dark work without a second stylesheet and without any
-       * isDark state: DSH redefines its aliases per theme and this follows automatically.
-       *
-       * Capability colours (skill/tool/mcp/cli) have no DSH alias equivalent — they are
-       * semantic *type* markers, not theme surfaces — so they keep their hue. Blending them
-       * against --st-layer happens at the usage site, which keeps them readable on either
-       * theme without changing what they mean.
-       */
+      
       color-scheme: light dark;
-      /* v0.6 semantic layer — design §5.1 的落地版。
-       *
-       * design 里用来兜底的 17 个 --dsw-alias-* 名字在 DSH 中全部不存在
-       * （-bg / -surface / -text / -border / -accent / -success / -code-bg …），
-       * 照抄会让每一个 fallback 永远生效、插件永远跟不动宿主主题。这里按真实 alias 重写。
-       *
-       * 两个语义陷阱：
-       *   - --dsw-alias-brand-primary 是 #0f1115 的「主按钮对比色」，不是蓝色强调色。
-       *     蓝色强调色是 --dsw-alias-link（deepseek-500，暗色 deepseek-400）。
-       *     早先这里把它当 accent 用，暗色下 background + color:white 会白底白字。
-       *   - --dsw-alias-markdown-code-block 是浅底，不是原型里的 #0e1116 深底。
-       *     代码块跟随宿主 token，否则亮色模式里会突兀地出现一块黑。
-       *
-       * 暗色不写任何覆盖，也不写 prefers-color-scheme 媒体查询：DSH 用
-       * body[data-ds-dark-theme] 重定义整套 alias，消费 alias 就自动跟随；
-       * 自建媒体查询会在「系统暗色 + 用户显式选亮色」时与宿主相反。
-       * 软色一律用 color-mix 从强调色与当前 surface 派生，避免再造一套固定色值。
-       */
+      
       --st-bg:var(--dsw-alias-bg-base,#f5f7fa);
       --st-surface:var(--dsw-alias-bg-layer-1,#fff);
       --st-surface-subtle:var(--dsw-alias-bg-layer-2,#f0f3f7);
@@ -224,18 +167,9 @@ function installStyles() {
       --st-danger-soft:color-mix(in srgb,var(--st-danger) 12%,var(--st-surface));
       --st-code-bg:var(--dsw-alias-markdown-code-block,#f3f5f8);
       --st-code-text:var(--st-text);
-      /* §11.9: the "jump to this section" highlight must not be a literal colour. Mixing the
-       * warning hue into whatever the current surface is keeps it legible on either theme, so the
-       * audit view needs no body[data-ds-dark-theme] override of its own. */
+      
       --st-highlight:color-mix(in srgb,var(--st-warning) 22%,var(--st-surface));
-      /* 选中态一律中性，而且不自己发明色值：直接用宿主给列表行的那层叠加色
-       * （--dsw-alias-interactive-bg-hover，工作区会话列表用的就是它：亮色 #2631480f ≈ 6% 墨、
-       * 暗色 #ffffff14 ≈ 8% 白，都是带透明度的叠加色，合成在当前底色上）。
-       * 2026-10-06（用户：「浅色模式下这个背景，直接参考 DeepseekHarness 上工作区会话列表的背景就足够了」）：
-       * 从自造的 color-mix 改成取宿主别名 —— 宿主才是「多淡算淡」的定义者。
-       * 不借强调色，也不借警告色 —— 染色在暗色主题里会和「警告」抢同一片色域，选中反而看不出来；
-       * 选中本来就另有边框 / 左侧竖条 / 字色与字重三处标记，填充只需给出「这一块与旁边不同」的暗示。
-       * 宿主没给这个别名时（例如离线渲染台）才退回「正文色混进 surface」的等价做法。 */
+      
       --st-selected:var(--dsw-alias-interactive-bg-hover,color-mix(in srgb,var(--st-text) 6%,var(--st-surface)));
       /* v0.5 遗留名字，暂时作为别名保留，随 Runtime 视图一起删除。 */
       --st-brand:var(--st-accent);
@@ -247,52 +181,34 @@ function installStyles() {
       [data-plugin="dsh-skill-trace"].st-host{height:calc(var(--st-host-h,100%) - var(--st-host-composer-h,0px));max-height:calc(var(--st-host-h,100%) - var(--st-host-composer-h,0px))}
       [data-plugin="dsh-skill-trace"] *{box-sizing:border-box}[data-plugin="dsh-skill-trace"] button,[data-plugin="dsh-skill-trace"] input{font:inherit}
       .st-shell{height:100%;min-height:0;display:flex;flex-direction:column}.st-header-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
-      /* v0.6 §22 顶栏：两个一级页面入口 + 这一页的状态 + 刷新。
-        2026-10-02（用户：「这个背景占用太多高度，去掉后下方数据上移」）：顶栏不再是一块
-        有底色的横条，高度收到贴着内容的 48px —— 分段控件本身就 36px，原来的 68px 里有
-        32px 是纯空白。它现在靠一条分隔线与下面的内容分开，而不是靠一块和页面不同色的
-        底板；省下的 20px 全给了下方列表。 */
+      
       .st-topbar{min-height:48px;padding:0 16px;display:flex;align-items:center;gap:14px;flex:none}
-      /* 顶栏现在的读法是「导航 → 这一页的状态」：两个一级入口在最左，紧跟着一行说明
-         当前这一页的数据是什么，右侧只留刷新。状态行会截断而不是把布局挤宽。 */
+      
       .st-context{min-width:0;flex:1;display:flex;align-items:center;gap:7px;color:var(--st-muted);font-size:12px}
       .st-context-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .st-live{width:6px;height:6px;border-radius:50%;background:var(--st-success);flex:none}.st-live[data-state="unknown"]{background:var(--st-faint)}
-      /* 段头删掉之后页面就没有标题元素了。视觉上按用户的要求去掉，语义上补一个
-         只给读屏软件的 h2 —— 「这一页叫什么」不该因为排版调整而消失。 */
+      
       .st-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
       .st-view-switch{display:inline-flex;gap:2px;align-items:center}
       .st-view-button{min-height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:5px;background:transparent;color:var(--st-muted);cursor:pointer}.st-view-button:hover{color:var(--st-text)}
-      /* 2026-10-02 第三轮（用户：「选中的时候不用背景框，没必要，只要那个字体高亮就行」）：
-         选中态从一块 --st-accent-soft 底板改成**纯字色 + 字重**。理由和上一轮去掉容器底板是同一条：
-         这一行里已经有两层底色在互相抵消，把选中态也做成色块，三个选项看起来像三块标签而不是一句话。 */
+      
       .st-view-button[aria-pressed="true"]{color:var(--st-brand);font-weight:600}
       .st-empty-page,.st-trace-state{height:100%;display:grid;place-items:center;padding:32px;color:var(--st-muted)}.st-empty-page-inner{width:min(100%,420px)}.st-empty-page p{margin:0}.st-trace-state-line{display:inline-flex;align-items:center;gap:9px;font-size:13px}.st-trace-state-dot{width:7px;height:7px;border-radius:50%;background:var(--st-faint)}.st-trace-state[data-kind="loading"] .st-trace-state-dot{background:var(--st-brand);animation:st-pulse 1.2s ease-in-out infinite}@keyframes st-pulse{50%{opacity:.35}}
       [data-plugin="dsh-skill-trace"]{overflow:hidden;max-height:none;height:var(--st-host-h,100%);min-height:0;color:var(--st-text);background:var(--st-bg);font-size:13px;line-height:1.45}
       @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}.st-trace-state-dot{animation:none!important}}
 
       /* 键盘可达（§13）：preview 用 outline，实现沿用同一做法。 */
-      /* 按下态：preview 自己没有 :active，但 objective 明确要求 hover/active/focus。
-         按下时轻微下沉，读成"点到了"而不是"没反应"。 */
-      /* 过渡：objective 明确要求。preview 没有过渡，但状态切换（hover / 聚焦降权 / 回放）
-         若瞬变会读成"画面闪了一下"；160ms 足以让它读成一次状态变化。 */
+      
+      
       .st-view-button{height:32px;padding:0 11px}
-      /* 插件住在对话面板里，宽度可以窄到 500px 上下：这时导航（约 214px）+ 搜索 + 刷新
-         会挤不下。搜索框是这一行里唯一可以收缩的东西，所以让它在窄屏先让位，而不是
-         把整行顶出去（顶出去的表现是刷新按钮被裁掉，而它恰恰是那一行最后一个动作）。 */
+      
       @media(max-width:760px){.st-installed-search{flex:0 1 140px}}
 
 
 
 
 
-      /* ── Skill Definition Viewer（§11）───────────────────────────────────────
-       *
-       * 三栏是 §11 的规格：286px 定义目录 / 1fr 声明流程 / 410px 定义与证据。
-       * 它必须画在插件自托管容器**内部**——宿主 Layout 的 sidebar 与 rightbar 都是
-       * single 槽且已被 ui-sidebar / ui-sidebar-right 占用，外壳上不存在第四条栏位。
-       * 这是「一个页面内的三栏」，不是宿主外壳的三栏。
-       */
+      
       .st-audit-empty{margin:0;color:var(--st-faint);font-size:11.5px;line-height:1.5}
       .st-audit-doc{padding:4px 16px 16px;font-size:12.5px;line-height:1.65;color:var(--st-text)}
       .st-audit-doc-heading{margin:16px 0 6px;font-weight:650;scroll-margin-top:12px;border-radius:6px;transition:background-color .18s ease}
@@ -307,64 +223,35 @@ function installStyles() {
       .st-audit-pre{margin:10px 0;border-radius:8px;border:1px solid var(--st-border-soft);background:var(--st-layer-2);overflow:auto;font-size:11.5px;line-height:1.55}
       .st-audit-pre{padding:10px 11px}
       .st-audit-link{color:var(--st-brand)}
-      /* §10b Skill 工作台：左栏 Skill 清单 / 中栏声明流程 / 右栏定义与证据。
-       * 三栏沿用上面的 .st-audit 栅格，这里只补清单条目与 Advanced 下拉。 */
-      /* 声明流程的语义容器：布局仍由 .st-audit-canvas 承担，这里只留一个稳定的样式钩子，
-         Phase 3 之后的调整不必再去猜流程到底挂在哪个复用类上。 */
-      /* v0.6 §7「已安装 Skill」：搜索 + 两列卡片。卡片上只有名称、描述、调用方式与来源 ——
-       * 没有学习状态、验证状态或 review queue，那些是 v0.5 的学习工作台，按 §4 从主模型消失。 */
-      /* 2026-10-02：顶部内边距 22px → 10px。顶栏自己是 48px 高、里面放一个 30px 的控件，
-         上下各留 9px —— 列表再隔 22px 才开始，顶栏与内容之间就出现了一条谁都不认领的空白带。
-         改成 10px 之后两者读起来是同一块面。（左右与底部不变：那三面没有参考物。） */
+      
+      
+      
+      
       .st-installed{padding:10px 24px 28px;display:flex;flex-direction:column;gap:16px;min-height:0;overflow:auto}
-      /* 2026-10-02 第二轮（用户：「搜索框移动到本次 Skill 跟已安装 Skill 同一行，靠近刷新那个 Icon，
-         那搜索框宽度可以再缩小一点」）：搜索框从正文的独立一行挪进顶栏右侧、紧挨刷新按钮。
-         它因此降了一档：高度对齐同一行的两个 30px 控件，宽度从 520px 收到 220px ——
-         搜索是窄输入（名称或描述的几个词），横跨半屏的输入框只会把那一行读成表单。 */
+      
       .st-installed-search{position:relative;display:flex;align-items:center;flex:0 1 220px;min-width:0}
       .st-installed-search input{width:100%;height:30px;padding:0 30px 0 10px;border:1px solid var(--st-border);border-radius:7px;background:var(--st-surface);color:var(--st-text);font:inherit;font-size:12.5px}
       .st-installed-search input:focus-visible{outline:2px solid var(--st-accent);outline-offset:1px}
-      /* 2026-10-02（用户：「搜索框搜索 Icon 迁移到搜索框的右侧」）：图标从输入框左边挪到框内右端，
-         并且 pointer-events:none —— 它只是个标记，不该抢走点击落点。 */
+      
       .st-search-icon{position:absolute;right:9px;top:50%;transform:translateY(-50%);display:flex;color:var(--st-text-tertiary);pointer-events:none}
-      /* 刷新按钮此前**一条样式都没有** —— .st-icon-button 只在 JSX 里出现过，样式全来自宿主默认的
-         button，所以它带着一块谁也说不清来历的底板。用户：「如果有必要存在，那块背景就不要了，
-         只要 Icon 就行」。保留它是因为目录是缓存过的，新装 / 删掉 Skill 之后需要一次手动重取；
-         但它的样子现在只有图标本身。 */
+      
       .st-icon-button{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:transparent;color:var(--st-muted);cursor:pointer}
       .st-icon-button:hover{background:var(--st-surface-subtle);color:var(--st-text)}
       .st-icon-button:disabled{background:transparent;color:var(--st-faint);cursor:default}
-      /* v0.9.2：列表头那句「按什么排的」。顺序变了而界面不说，读者只会以为列表坏了 ——
-         所以这句话是列表的一部分，不是装饰。字色与空态同一档，不与卡片抢注意力。 */
+      
       .st-installed-order{margin:0 0 14px;color:var(--st-faint);font-size:11.5px;line-height:1.5}
       .st-installed-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
       .st-installed-card{display:flex;flex-direction:column;gap:7px;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--st-border);border-radius:10px;background:var(--st-surface);color:inherit;font:inherit;cursor:pointer;transition:border-color .16s ease}
       .st-installed-card:hover{border-color:var(--st-border-strong)}
       .st-installed-card:focus-visible{outline:2px solid var(--st-accent);outline-offset:1px}
       .st-installed-card-name{font-size:14.5px;font-weight:600;color:var(--st-text)}
-      /* 2026-10-02（用户：「Skill 列表描述这里，最多显示 4 行。统一，最多显示 4 行……用户
-         可以点进去查看详情」）：两个列表的描述都截到 4 行。
-         描述是**预览**而不是内容本身 —— 有的 Skill 描述十行八行，卡片被它撑成一个段落，
-         一屏放不下几张。整张卡片就是入口，完整描述在详情页一眼可看，所以这里截断不丢信息。
-         截断是**纯视觉**的：line-clamp 只影响绘制，DOM 文本一字不少，
-         读屏软件仍然读得到完整描述，卡片的可访问名也不受影响。
-         两个列表用同一个上限，免得同一份描述在两页里有两种长度。 */
+      
       .st-installed-card-desc{margin:0;font-size:12.5px;line-height:1.6;color:var(--st-text-secondary);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
-      /* 元信息行钉在卡片左下角。网格默认把同一行的卡片拉到等高，如果元信息行只跟着描述走，
-         它会停在描述下面、离卡片底边还差一大截 —— 卡片看上去像没写完。
-         margin-top:auto 吃掉的正是那段空白；卡片本身已经给了 7px 的间距，所以不靠这个 margin 撑开。 */
+      
       .st-installed-card-meta{display:flex;flex-wrap:wrap;gap:8px;font-size:11px;color:var(--st-text-tertiary);margin-top:auto}
       @media(max-width:980px){.st-installed-grid{grid-template-columns:minmax(0,1fr)}}
-      /* ── Skill-first 列表与详情（v0.6 §6 / §7 / §8 / §9）──────────────────────
-       *
-       * 圆角在这里刻意比原型小：原型的卡片是 18px（--radius），而本仓库的 §25.2 守卫禁止
-       * 14px 以上的卡片圆角，理由是「圆角是例外，结构主要靠分隔线」。两边的取值都写进过
-       * 文档，冲突时以仓库里**有牙的那条**为准（scripts/verify-project.mjs 会真的失败），
-       * 并把分歧记在评审文档里，而不是偷偷选一个。
-       */
-      /* 2026-10-02：两个一级列表必须从**同一个位置**开始。它们共用一条顶栏，读者在这两个
-         入口之间来回点时，第一张卡片的左上角应当原地不动 —— 否则每次切换页面，内容都会
-         横竖各跳一下。所以这一页的 padding 与 .st-installed 逐字相同（10px 24px 28px）。 */
+      
+      
       .st-page{height:100%;min-height:0;overflow:auto;padding:10px 24px 28px}
       .st-skill-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
       .st-skill-card{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--st-border);border-radius:10px;background:var(--st-surface);color:inherit;cursor:pointer;transition:border-color .16s ease,transform .16s ease}
@@ -373,8 +260,7 @@ function installStyles() {
       .st-skill-card-body{min-width:0;flex:1;display:flex;flex-direction:column}
       .st-skill-card-name{font-weight:700;font-size:14px}
       .st-skill-card-desc{margin:4px 0 0;color:var(--st-muted);font-size:12px;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
-      /* 同上一条：钉在卡片左下角。这里多一个 padding-top —— 这张卡的正文列没有 gap，
-         auto 外边距在「本来就没有多余空间」时会解析成 0，只用 margin 会让元信息行贴到描述上。 */
+      
       .st-skill-card-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:10px}
       .st-skill-card-go{color:var(--st-faint);font-size:14px;flex:0 0 auto}
       .st-pill{border:1px solid var(--st-border);border-radius:999px;padding:3px 8px;font-size:11px;color:var(--st-muted);background:var(--st-surface-subtle)}
@@ -383,27 +269,18 @@ function installStyles() {
       .st-detail-back{align-self:center;border:0;background:transparent;color:var(--st-muted);font-size:12px;padding:4px 0;cursor:pointer;white-space:nowrap}
       .st-detail-back:hover{color:var(--st-text)}
       .st-detail-body{flex:1;min-height:0;display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;padding:12px 22px 18px}
-      /* 主内容列：只承载**当前那一个**详情模块（v1.1）。
-       *
-       * V1.0 这一列把验收 / 修改对比 / 评测 / 框架 / 运行逻辑 / 步骤证据 / SKILL.md 纵向堆在
-       * 一起，靠整列滚动去找模块 —— 找「Skill 评测」要往下滚过三块。V1.1 由左列导航决定这一列
-       * 显示什么，所以它不再需要自己滚：滚动交给更里层真正会超高的那一块。
-       *
-       * 唯一例外是 SKILL.md：它是一份要逐字读几百行的定义，整块必须填满可用高度、由文档区
-       * 自己滚（见下面的 document 模块选择器），压成一条缝就没法读了。 */
+      
       .st-detail-main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
       .st-detail-module{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto}
       .st-detail-module[data-module="document"]{overflow:hidden}
-      /* 文档模块里让文档卡吃掉整个高度：那条 min(72vh,640px) 固定高度在 V1.0 是对的
-         （上面还有三块内容），现在它是这一列唯一的东西，固定高度反而会留出一块空白。 */
+      
       .st-detail-module[data-module="document"] > .st-detail-doc{height:auto;flex:1;min-height:0}
       .st-framework{flex:0 0 auto;min-width:0;display:flex;flex-direction:column;gap:12px}
       .st-framework-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
       .st-framework-title-row h3{margin:0;font-size:14px}
       .st-framework-count{color:var(--st-faint);font-size:11px;white-space:nowrap}
       .st-framework-sub{margin:2px 0 0;color:var(--st-muted);font-size:11.5px}
-      /* 这句是这一整块的免责声明，不是脚注：它必须和流程图同时进入视野，所以紧贴标题、
-         用左侧竖线标出边界，而不是塞进折叠区或 tooltip。 */
+      
       .st-framework-note{margin:8px 0 0;padding:6px 9px;border-left:2px solid var(--st-border-strong);border-radius:0 6px 6px 0;background:var(--st-layer-2);color:var(--st-muted);font-size:11px;line-height:1.5}
       .st-framework-empty{margin:10px 0 0;color:var(--st-muted);font-size:12px}
       /* 12 步的上限仍然可能比半屏高，所以给一个上限再滚：摘要不该长成一张画布。 */
@@ -426,25 +303,16 @@ function installStyles() {
       .st-framework-step[data-state="unknown"] .st-framework-state{color:var(--st-faint)}
       .st-framework-arrow{padding:2px 0 2px 12px;color:var(--st-faint);font-size:11px;line-height:1}
       .st-framework-truncated{margin:8px 0 0;color:var(--st-warning);font-size:11px}
-      /* ── Skill 框架（V1.2 重构）：蓝图 · 结构地图 · 细节预览 · 声明流程 · 资源链 ─────
-       *
-       * 五个区域**各自独立成卡**，和 Definition 等模块同一套读法：一排同宽的卡、块与块之间留缝。
-       * 早先它们共用一个边框、靠一条分隔线分层 —— 那样读者分不清「这是上一段的继续」还是
-       * 「这是另一件事」，信息层级就拉不开。颜色不编码状态：选中态只标「右边显示的是谁」。
-       */
+      
       .st-fw-structure{display:flex;flex-direction:column;gap:12px;min-width:0}
       /* 一个区域 = 一张卡：边框 / 圆角 / 内边距与 .st-detail-card 同档，标题比模块标题低半级。 */
       .st-fw-region{min-width:0;border:1px solid var(--st-border);border-radius:10px;background:var(--st-surface);padding:13px 14px}
       .st-fw-region-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
       .st-fw-region-head h3{margin:0;font-size:13px;font-weight:650}
       .st-fw-region-note{color:var(--st-faint);font-size:10.5px;line-height:1.45}
-      /* 标题已经把"这一段从这里开始"说清楚了，正文第一行不再自带一截上边距 —— 两截叠起来
-         会变成一块洞，反而看不出这是同一张卡里的标题与内容。 */
+      
       .st-fw-region-head + *{margin-top:0}
-      /* 结构地图与细节预览是一对：左边「有哪些」，右边「选中的那块里读什么」。并排是为了点一格
-         就能当场换一段；但它们是两件事，所以各自有卡、各自有标题。两列**等高**：右列不跟着自己
-         的内容伸缩 —— 左边铺满八格、右边只写了三行时，底下一大块空白会被读成「这里还没画完」。
-         右列内部是纵向排布，内容区吃掉多余高度，让末句留在卡底。 */
+      
       .st-fw-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:12px}
       /* 蓝图是一条**阅读路径**，所以排成横排的站：一眼看出"有先后"，而不是"可多选"。 */
       .st-fw-blueprint{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:6px;margin:8px 0 0;padding:0}
@@ -486,9 +354,7 @@ function installStyles() {
       .st-fw-detail-toggle{align-self:flex-start;margin:6px 0 0;padding:2px 8px;border:1px solid var(--st-border-soft);border-radius:6px;background:var(--st-layer);color:var(--st-text-secondary);font:inherit;font-size:10.5px;cursor:pointer}
       .st-fw-detail-toggle:hover{border-color:var(--st-border-strong)}
       .st-fw-detail-tip{margin:8px 0 0;color:var(--st-faint);font-size:10.5px;line-height:1.5}
-      /* 小节是细节卡**内部**的一行，不是又一张卡：卡片已经有边框和圆角了，再套一层圆角盒子
-         正是 §27 说的「卡片套卡片」。所以这里用分隔线，选中态用 inset 阴影画左边框，
-         既不占位、也不需要圆角。 */
+      
       .st-fw-section{display:flex;flex-direction:column;gap:4px;width:100%;margin:0;padding:6px 4px;border:0;border-bottom:1px solid var(--st-border-soft);background:transparent;color:var(--st-text);text-align:left;font:inherit;cursor:pointer;transition:background-color .16s ease}
       .st-fw-section:last-child{border-bottom:0}
       .st-fw-section:hover{background:var(--st-layer-2)}
@@ -503,10 +369,8 @@ function installStyles() {
       .st-fw-items li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .st-fw-more{list-style:none;margin-left:-14px;color:var(--st-faint)}
       .st-fw-absent{grid-column:1/-1;margin:8px 0 0;color:var(--st-faint);font-size:11px;line-height:1.5}
-      /* 分节：声明流程、渐进披露、其它章节各自独立成卡（.st-fw-region），不再是「框架」内部
-         靠一条上分隔线接上去的子块 —— 挤在同一个边框里时，它们读起来像上一段的继续。 */
-      /* 渐进披露是一条**管线**：六站各自说出"这一步做什么"，所以每一站是一个节点，而不是
-         六个只有名字的标签夹着箭头 —— 只列名字的话，读到的是一串术语。 */
+      
+      
       .st-fw-chain{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:6px;margin:9px 0 0;padding:0}
       .st-fw-chain-item{display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--st-border-soft);border-radius:8px;background:var(--st-layer)}
       .st-fw-chain-order{color:var(--st-faint);font-size:10.5px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
@@ -530,13 +394,11 @@ function installStyles() {
       .st-fw-resources-title{font-size:11.5px;font-weight:600}
       .st-fw-toggle{margin:0;padding:2px 8px;border:1px solid var(--st-border-soft);border-radius:6px;background:var(--st-layer);color:var(--st-text-secondary);font:inherit;font-size:10.5px;cursor:pointer}
       .st-fw-toggle:hover{border-color:var(--st-border-strong)}
-      /* 读数块把两个数并排摆：它们最容易被读成同一件事，而"声明 23 条"从来不等于"读了 23 条"。
-         左边那个 0 在没有来源证据时永远是 0 —— 它空着本身就是要说的事实。 */
+      
       .st-fw-readstat{display:flex;align-items:baseline;gap:8px;margin-top:8px}
       .st-fw-readstat-value{font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
       .st-fw-readstat-label{color:var(--st-faint);font-size:10.5px}
-      /* 其它章节比八个角色轻一档：行、不是卡。只给标题、行号与原文开头一句，不铺正文 ——
-         认不出角色不等于值得占版面，但它们也不能从界面上消失。 */
+      
       .st-fw-other-list{display:flex;flex-direction:column;margin-top:6px}
       .st-fw-other-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;width:100%;margin:0;padding:5px 4px;border:0;border-bottom:1px solid var(--st-border-soft);background:transparent;color:var(--st-text);text-align:left;font:inherit;cursor:pointer;transition:background-color .16s ease}
       .st-fw-other-row:last-child{border-bottom:0}
@@ -597,8 +459,7 @@ function installStyles() {
       .st-steps-item[data-state="intent"] .st-framework-state{color:var(--st-warning)}
       .st-steps-item[data-state="none"] .st-framework-state{color:var(--st-muted)}
       .st-steps-item[data-state="unknown"] .st-framework-state{color:var(--st-faint)}
-      /* 表格：Skill 定义里最常被读错的一类内容，退化成竖线串就等于没渲染。窄的时候整张表
-         横滚，而不是把列压到读不出来。 */
+      
       .st-audit-table-scroll{margin:10px 0;overflow-x:auto}
       .st-audit-table{border-collapse:collapse;width:100%;font-size:11.5px}
       .st-audit-table th,.st-audit-table td{padding:5px 9px;border:1px solid var(--st-border-soft);text-align:left;vertical-align:top}
@@ -613,25 +474,14 @@ function installStyles() {
       .st-detail-fact span{color:var(--st-muted)}
       .st-detail-fact code{font-size:11.5px;color:var(--st-text)}
       .st-detail-repo-link{display:inline-block;margin-top:2px;color:var(--st-accent);font-size:12px;font-weight:600}
-      /* v1.1 详情级导航（第二层导航）。
-       *
-       * 它替换了 V1.0 左列的 Definition / Repository / 血缘三张卡 —— 那三张卡搬进 Definition
-       * 模块，一条信息都没有少，少的是「在主列里往下滚过三块才找到评测」的那几百像素。
-       *
-       * 一级导航仍然是「本次 Skill / 已安装 Skill」两个入口，这里只回答「我想从哪个维度理解
-       * 这个 Skill」。没有为它新增路由，也没有新增一级导航。
-       *
-       * 选中态用背景 + 颜色 + aria-current 三处一起表达：只靠颜色的话，高对比度模式下这个
-       * 区别会消失。 */
+      
       .st-detail-nav{border:1px solid var(--st-border);border-radius:10px;background:var(--st-surface);padding:12px 10px}
       .st-detail-nav-title{margin:0 0 8px;padding:0 6px;color:var(--st-faint);font-size:11px}
       .st-detail-nav-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
       .st-detail-nav-item{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:transparent;color:var(--st-muted);font-family:inherit;font-size:12.5px;line-height:1.4;padding:6px 8px;cursor:pointer}
       .st-detail-nav-item:hover{background:var(--st-surface-subtle);color:var(--st-text)}
       .st-detail-nav-item[data-active="true"]{background:var(--st-selected);color:var(--st-accent);font-weight:600}
-      /* v0.9.0「Skill 验收」。整块只用 token 上色：通过 / 需要修正 / 无法判断三态各自一个色，
-       * 但**颜色不承担语义** —— 状态词本身就在旁边写着（role=status 会被辅助技术读出来）。
-       * 结构靠分隔线（§27），所以发现列表用 border-bottom 而不是一张张圆角卡片。 */
+      
       .st-validation{display:flex;flex-direction:column;gap:8px}
       .st-validation-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
       .st-validation-top h3{margin:0}
@@ -649,12 +499,10 @@ function installStyles() {
       .st-validation-profile[data-status="unknown"] .st-validation-profile-state{color:var(--st-warning)}
       .st-validation-profile-state{font-weight:600}
       .st-validation-profile-counts{margin-left:auto;color:var(--st-faint)}
-      /* v1.1：Profile 汇总分成「标准合规」与「平台兼容」两层。
-       * 分组标题比 profile 本身更轻 —— 它是标题不是数据，不该跟 profile 行抢注意力。 */
+      
       .st-validation-kind{list-style:none;margin:0;padding:6px 0 3px;color:var(--st-faint);font-size:10.5px;font-weight:600}
       .st-validation-kind:first-child{padding-top:0}
-      /* Rule Provenance：来源与说明各占一行，都压到最小字号 ——
-       * 它是「这条结论是谁说的」，要能查到，但不该盖过结论本身。 */
+      
       .st-validation-provenance{margin:3px 0 0;color:var(--st-faint);font-size:10.5px}
       .st-validation-rule-note{margin:2px 0 0;color:var(--st-muted);font-size:11px;line-height:1.5}
       .st-validation-findings{list-style:none;margin:0;padding:0}
@@ -672,9 +520,7 @@ function installStyles() {
       .st-validation-notes{list-style:none;margin:0;padding:0;color:var(--st-faint);font-size:11px;line-height:1.5}
       /* 边界说明现在自己一张卡：标题走 .st-detail-card h3，这条 ul 是卡的身体。 */
       .st-validation-limits{margin:0;padding-left:16px;color:var(--st-faint);font-size:11px;line-height:1.5}
-      /* V1.2「Skill 证据」。
-       * 这一屏的重点是**证据关系**，不是数据量：三条状态色只做辅助，状态词一定写在旁边；
-       * 结构与分隔仍然靠边框（§27），不靠色块，也不出现图表、指标墙或进度感的东西。 */
+      
       .st-evidence{display:flex;flex-direction:column;gap:12px}
       .st-evidence-top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
       .st-evidence-heading{min-width:0;flex:1 1 320px}
@@ -695,8 +541,7 @@ function installStyles() {
       .st-evidence-status[data-status="declared"]{background:var(--st-accent-soft);color:var(--st-accent)}
       .st-evidence-status[data-status="observed"]{background:var(--st-success-soft);color:var(--st-success)}
       .st-evidence-status[data-status="unavailable"]{background:var(--st-warning-soft);color:var(--st-warning)}
-      /* V1.3：.st-evidence-block 不再存在 —— 五个区域各自一张 .st-detail-card，
-       * 于是那条把长文连起来的 border-top 和 12px 的 h4 标题都跟着退休了。 */
+      
       .st-evidence-note{margin:6px 0 0;color:var(--st-faint);font-size:11px;line-height:1.55}
       .st-evidence-identity{display:grid;grid-template-columns:minmax(140px,auto) 1fr;gap:4px 12px;margin:0}
       .st-evidence-identity-key{margin:0;color:var(--st-muted);font-size:11.5px}
@@ -752,9 +597,7 @@ function installStyles() {
       .st-evidence-comparison[data-status="unavailable"] .st-evidence-comparison-claim{color:var(--st-warning)}
       .st-evidence-blockers{list-style:none;margin:6px 0 0;padding:0;color:var(--st-muted);font-size:11px}
       @media (max-width: 900px){.st-evidence-row{grid-template-columns:1fr 1fr}.st-evidence-row-head{display:none}}
-      /* v0.6.1：文档面板不再用 flex:1 去抢"剩余高度"。框架层长到 1811px 之后剩余高度是负数，
-       * 面板被压成 2px —— 中文预览、GFM 表格都在这个面板里，等于整层看不到。
-       * 改成面板自己留高度（视口内取 72vh，封顶 640px），内部的目录与正文各自滚动。 */
+      
       .st-detail-doc{min-width:0;flex:0 0 auto;height:min(72vh,640px);display:flex;flex-direction:column;border:1px solid var(--st-border);border-radius:10px;background:var(--st-surface);overflow:hidden}
       .st-detail-doc-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--st-border)}
       .st-detail-doc-title{min-width:0;flex:1}
@@ -769,8 +612,7 @@ function installStyles() {
       .st-translate-error{margin:0;padding:9px 16px;border-bottom:1px solid var(--st-border-soft);color:var(--st-warning);font-size:11.5px}
       .st-translate-saved{margin:0;padding:8px 16px;border-bottom:1px solid var(--st-border-soft);color:var(--st-muted);font-size:11.5px}
       .st-translate-saved[data-saved="no"]{color:var(--st-warning)}
-      /* v0.7 §九–§十：复刻对话框。紧凑、无大圆角、无营销标题、单一主动作。
-         遮罩用 position:fixed + inset:0 —— 布局合同禁止视口高度单位，这里也不需要。 */
+      
       .st-clone-open{width:100%;margin-top:10px;padding:7px 12px;border:1px solid var(--st-accent);border-radius:9px;background:var(--st-accent-soft);color:var(--st-accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
       .st-clone-open[disabled]{opacity:.55;cursor:default}
       .st-clone-overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:72px 20px;background:color-mix(in srgb,var(--st-text) 34%,transparent)}
@@ -905,13 +747,10 @@ function installStyles() {
       .st-detail-doc-inner{padding:8px 18px 24px}
       @media(max-width:1180px){.st-detail-body{grid-template-columns:230px minmax(0,1fr)}}
       @media(max-width:980px){.st-skill-grid{grid-template-columns:minmax(0,1fr)}.st-detail-body{grid-template-columns:minmax(0,1fr)}.st-detail-doc-body{grid-template-columns:minmax(0,1fr)}.st-detail-outline{display:none}.st-fw-pair{grid-template-columns:minmax(0,1fr)}}
-      /* §12 V1.0 评测卡（st-eval-*）：颜色一律走 token，高度链每层都留 min-height:0。
-       * 这一块自己不做任何汇总：没有图表、没有分数、没有进度条 —— 只有一条一条摆出来的事实。 */
+      
       .st-eval-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 18px 0}
       .st-eval-top h3{margin:0;font-size:13px;color:var(--st-text)}
-      /* V1.3：.st-eval-section 不再存在 —— ①–⑦ 各自一张 .st-detail-card，
-       * 于是那条把长文连起来的 border-top 和 12.5px 的 h4 标题一起退休；
-       * 卡内的 h5 仍是「小节里的小节」，规格不变，只是向上提到 .st-detail-card。 */
+      
       .st-detail-card h5{margin:0 0 4px;font-size:12px;color:var(--st-text-secondary)}
       .st-eval-block{margin:0 0 10px}
       .st-eval-block:last-child{margin-bottom:0}
@@ -969,13 +808,9 @@ function installStyles() {
       .st-eval-forbidden{margin-top:4px}
       .st-eval-forbidden-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
       .st-eval-forbidden-item{padding:3px 9px;border:1px dashed var(--st-border);border-radius:999px;font-size:11px;color:var(--st-faint);text-decoration:line-through}
-      /* §11 断点：1180 收窄左右栏，980 收起证据栏（与 Demo 一致）。
-       * 再窄时连定义目录一起收起，只留声明流程——总比三栏互相压成一列可读性更差要强。 */
+      
     
-      /* ── v1.5 Surface Refresh：覆盖层（PR-1）──────────────────────────────
-       * 这一层只改「面」与「尺度」：容器去描边、靠底色分层；行式列表；六档字号；
-       * 三档圆角；悬停只改底色。旧规则暂时保留，PR-5 统一删除。
-       * 注意：这里只用 --st-* token，不写任何颜色字面量。 */
+      
       [data-plugin="dsh-skill-trace"]{
         --st-surface-2:var(--dsw-alias-bg-layer-2,#f0f3f7);
         --st-line:var(--dsw-alias-border-l1,#edf0f3);
@@ -1209,14 +1044,12 @@ function installStyles() {
   }
 
   const DOC_FLASH_MS = 700
-  // 「当时的目录候选」一次最多列这么多条。多的部分只报总数——这份清单是旁证，不是主视图。
   function slugifyHeading(text) {
     const slug = String(text ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80)
     return slug || 'section'
   }
 
   // 行内标记：先当作纯文本，再只认三种构造。文档正文里的一切都必须经 `raw()`，
-  // 否则 `h()` 会把文档句子当成 locale key 去查表。
   const AUDIT_INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\([^)\s]+\))/g
 
   function renderInlineMarkup(text) {
@@ -1232,7 +1065,6 @@ function installStyles() {
       else if (token.startsWith('**')) nodes.push(h('strong', { key: `b${match.index}` }, raw(token.slice(2, -2))))
       else {
         const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token)
-        // 只把 http(s) 渲染成可点。其它协议退化成文本，避免把 `javascript:` 之类的构造
         // 从一份第三方 Skill 文档里带进界面。
         if (link && /^https?:\/\//i.test(link[2])) nodes.push(h('a', { key: `a${match.index}`, className: 'st-audit-link', href: link[2], target: '_blank', rel: 'noreferrer noopener' }, raw(link[1])))
         else nodes.push(raw(token))
@@ -1270,12 +1102,9 @@ function installStyles() {
       }
       if (!line.trim()) { index += 1; continue }
       // 表格必须在段落之前认出来：`| 参数 | 类型 |` 与它下面那行 `| --- |` 都长得像普通正文，
-      // 认晚了整张表会被当作一个段落，读成一串竖线 —— 这正是补上表格渲染之前的现象。
       const table = parseTableAt(lines, index)
       if (table) {
         const alignOf = (column) => (table.align[column] ? { textAlign: table.align[column] } : undefined)
-        // 列数一律以表头为准：某一行多写一格就丢掉多的那格，少写一格就空着。渲染层**不修正**
-        // 文档，只是不因为一行写坏而让整张表变形 —— 结构对不对由翻译校验和作者负责。
         blocks.push(h('div', { key: `tw${key++}`, className: 'st-audit-table-scroll' },
           h('table', { className: 'st-audit-table' },
             h('thead', null, h('tr', null, ...table.header.map((value, column) => h('th', {
@@ -1290,7 +1119,6 @@ function installStyles() {
       }
       const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line)
       if (heading) {
-        // 面板自身已有层级，正文档降一级，避免出现第二个 `<h1>`。
         const level = Math.min(heading[1].length + 1, 6)
         const id = idByLine.get(lineNumber) ?? slugifyHeading(heading[2])
         blocks.push(h(`h${level}`, {
@@ -1366,7 +1194,6 @@ function installStyles() {
     'bundle-truncated-by-limit': ['有文件超过了单次复刻的上限，没有被复制。', 'Some files exceeded the per-clone limit and were not copied.'],
     'bundle-partially-skipped': ['有文件被跳过（例如符号链接或不安全的路径）。', 'Some files were skipped, such as symlinks or unsafe paths.'],
     // v0.8 差异：同样是**代码**，同样必须说人话（§7）。差异这一层尤其不能把
-    // 「读不到」与「没有变化」混成一句话 —— 这两件事的差别就是这一层的全部意义。
     'source-unavailable': ['当前无法读取来源 Skill，无法完成差异比较。', 'The source Skill cannot be read right now, so it cannot be compared.'],
     'target-unavailable': ['当前无法读取这个 Skill 的正文，无法完成差异比较。', 'This Skill\u2019s body cannot be read right now, so it cannot be compared.'],
     'section-list-truncated': ['小节太多，只列出了前面一部分。', 'There are more sections than fit here; only the first ones are listed.'],
@@ -1378,9 +1205,6 @@ function installStyles() {
     'clone-mode-unknown-for-this-comparison': ['这次比较的对象不是当初复刻的来源，资源差异无法按复刻方式解释。', 'This comparison is not against the Skill it was cloned from, so the clone mode cannot explain the resource differences.'],
   }
 
-  // 这几条在成功面板里**已经有一句话说过了**（目录刷新、源是否被改动），或者纯粹是
-  // 宿主自己的策略（不外发绝对路径）。在限制列表里再列一遍等于把同一件事说两次，
-  // 而且「限制：绝对路径未提供」读起来像是缺了什么 —— 它不是缺陷，是承诺。
   const CLONE_LIMITATION_RESTATED = Object.freeze([
     'absolute-paths-withheld',
     'catalog-refresh-observed',
@@ -1388,8 +1212,6 @@ function installStyles() {
     'source-reread-did-not-match',
   ])
 
-  // 复合码（`git-remote-unrecognised-remote`、`frontmatter-repository-empty-remote`）是
-  // 「哪条来源 + 哪种拒绝」拼出来的。逐个枚举会随来源增加而漂移，所以按结尾判断。
   const LIMITATION_SUFFIX_RULES = [
     ['credential-bearing-remote', ['远端地址里带着凭据，已整条拒绝。', 'The remote carries credentials, so it was refused outright.']],
     ['unrecognised-remote', ['这个地址不像可识别的仓库远端。', 'This value does not look like a recognisable repository remote.']],
@@ -1399,14 +1221,12 @@ function installStyles() {
   function limitationLabel(code) {
     if (code === null || code === undefined) return ''
     let text = String(code)
-    // `repository:<code>`：前缀只说这条限制属于哪一块，本身不含信息，去掉再查表。
     if (text.startsWith('repository:')) text = text.slice('repository:'.length)
     const known = SKILL_LIMITATION_TEXT[text]
     if (known) return localized(known[0], known[1])
     for (const [suffix, sentence] of LIMITATION_SUFFIX_RULES) {
       if (text.endsWith(suffix)) return localized(sentence[0], sentence[1])
     }
-    // 已经是句子（有空白或非 ASCII）就照原样显示，只有裸代码才加前缀。
     if (/\s/.test(text) || /[^\x00-\x7F]/.test(text)) return text
     return localized(`限制：${text}`, `Limitation: ${text}`)
   }
@@ -1453,7 +1273,6 @@ function installStyles() {
     }
     if (seen.length !== entries.length) return []
     const levels = entries.map((entry) => Number(entry?.level) || 0)
-    // 层级也要一一对应：`##` 变成 `###` 说明结构被改过，此时顺序相同也不可信。
     if (levels.some((level, index) => level && level !== seen[index])) return []
     return entries.map((entry) => ({ id: entry.id, level: entry.level, line: entry.line, title: entry.title }))
   }
@@ -1508,14 +1327,10 @@ function installStyles() {
     const state = resolveSkillListState({ hasSkills: skills.length > 0, hasDetail: false, loading, listError, loadedSkillCount })
 
     // 页头必须和正文说同一件事：正文说"读不到"的时候，页头不能还在说"正在读取"。
-    // 「读不到」和「没有」是两种相反的事实，所以这里报的是错误，不是 0 个 Skill。
     React.useEffect(() => {
       onMeta?.({ error: Boolean(listError && !skills.length), skillCount: skills.length })
     }, [listError, skills.length, onMeta])
 
-    // 这一页在正文里不再有标题：2026-10-01 用户指出「本次加载的 Skill」是多余的，
-    // 页面名由顶栏那两个入口用 `aria-pressed` 说着，状态行也搬回了顶栏。
-    // 视觉上删掉，语义上补一个只给读屏软件的 h2。
     const title = h('h2', { className: 'st-sr' }, localized('本次加载的 Skill', 'Skills loaded in this run'))
 
     if (state) {
@@ -1627,8 +1442,6 @@ function installStyles() {
       }
     })
     const others = (framework?.unclassified ?? []).map((id) => byId.get(id)).filter(Boolean)
-    // 兜底：任何没有被角色分到、也没被标成 unclassified 的小节，仍然要出现。角色列表以后
-    // 多一个字段、少一次赋值，都不该让一个小节从界面上安静地消失 —— 少显示一节，读者会以为
     // SKILL.md 里本来就没有它。
     const covered = new Set([
       ...entries.flatMap((entry) => entry.sections.map((section) => section.id)),
@@ -1653,8 +1466,6 @@ function installStyles() {
     const [showAllSections, setShowAllSections] = React.useState(false)
     const sections = Array.isArray(framework?.sections) ? framework.sections : []
     const entries = frameworkEntries(framework)
-    // 「其它章节」不摆进结构地图：它不是一个框架角色，放进那八格里会让人读成它和「规则」「资源」
-    // 平级。它由 `OtherSections` 在框架末尾单独列，视觉重量比角色轻一档。
     const roleEntries = entries.filter((entry) => entry.id !== 'other')
 
     if (roleEntries.length === 0 || sections.length === 0) {
@@ -1663,7 +1474,6 @@ function installStyles() {
         'This SKILL.md has no usable section structure.')))
     }
 
-    // 换一个角色就回到收起态：上一格展开到第 10 节，不该顺延到下一格。
     const select = (id) => {
       setStructure(id)
       setShowAllSections(false)
@@ -1687,9 +1497,6 @@ function installStyles() {
       const count = countOf(id)
       return localized(`${count} 个小节`, `${count} ${count === 1 ? 'section' : 'sections'}`)
     }
-    // 地图卡上的数字只回答"这一格有多少东西"。资源格报**声明引用数**而不是小节数：读这一格的人
-    // 想知道的是"依赖多少资源"，不是"这一段在 SKILL.md 里占了几节"。`1 · 39 引用` 是把两个
-    // 量纲并排放，读起来还得自己分辨 —— 那正是这次要消掉的东西。
     const cardCount = (entry) => {
       if (!declaredOf(entry.id)) return localized('未声明', 'none')
       if (entry.id === 'resources' && declaredCount > 0) {
@@ -1722,8 +1529,6 @@ function installStyles() {
       type: 'button',
       className: 'st-fw-map-card',
       'data-role': entry.id,
-      // 与蓝图同一把尺子：资源格只要声明了引用就算"有"，不因为 `roles` 里没有它的条目
-      // 就在地图上写成「未声明」—— 同一屏上两处口径不一致，读者只会更糊涂。
       'data-declared': declaredOf(entry.id) ? 'true' : 'false',
       'data-active': entry.id === active.id ? 'true' : undefined,
       'aria-pressed': entry.id === active.id ? 'true' : 'false',
@@ -1760,8 +1565,6 @@ function installStyles() {
             h('p', { key: 'empty-a', className: 'st-fw-detail-empty' }, raw(localized('当前没有独立结构块。', 'There is no separate section here.'))),
             h('p', { key: 'empty-b', className: 'st-fw-detail-empty' }, raw(localized('当前没有更多可展示的确定性内容，因此不制造额外解释。', 'There is no further deterministic content to show, so no explanation is invented.'))),
           ]),
-        // 默认只铺前三节：十节的小节一次展开，正是「信息很多、层级不清」的由来。剩下的靠一次
-        // 显式点击 —— 数字说的是"还有几节没显示"，不是一个需要用户自己数出来的省略号。
         hiddenSections > 0 || (showAllSections && active.sections.length > DETAIL_SECTION_LIMIT)
           ? h('button', {
             key: 'more',
@@ -1789,8 +1592,6 @@ function installStyles() {
           `No recognisable module in SKILL.md for: ${absent.join(' / ')}`)))
         : null)
 
-    // 蓝图独占一行、结构与细节并排一行：三块各自成卡，但阅读顺序仍然是「先读哪一段」→
-    // 「一共有哪些结构」→「选中的那一块里最该读什么」。
     return h('div', { className: 'st-fw-structure' },
       blueprint,
       h('div', { key: 'pair', className: 'st-fw-pair' }, map, detail))
@@ -1802,8 +1603,6 @@ function installStyles() {
     const steps = Array.isArray(flow?.steps) ? flow.steps : []
     const mapping = anchors && typeof anchors === 'object' ? anchors : {}
 
-    // 每一步的四个格子：序号 · 标题 · 类型 · 观察状态。类型与状态是两件事，所以永远
-    // 分成两列 —— 合成一句"运行：有证据"会让"声明成运行"读成"运行过"。
     const cellsOf = (step) => {
       const relationship = step?.evidence?.relationship
       const limitation = typeof step?.evidence?.limitation === 'string' ? step.evidence.limitation : ''
@@ -1824,7 +1623,6 @@ function installStyles() {
         h('span', { key: 'm', className: 'st-fw-workflow-mark', 'aria-hidden': 'true' }, raw('—')),
         h('div', { key: 't', className: 'st-fw-workflow-empty-text' },
           h('p', { key: 'a', className: 'st-framework-empty' }, raw(localized(FLOW_EMPTY_TEXT.zh, FLOW_EMPTY_TEXT.en))),
-          // 「没有声明流程」不是一个待办，也不是一条被省略的图。说清这一点，才不会有下一个人
           // 想在这里补一张「运行流程图」。
           h('p', { key: 'b', className: 'st-fw-workflow-empty-note' }, raw(localized(
             '因此这里不制造一条运行流程图。没有声明流程，本身就是结构事实。',
@@ -1870,8 +1668,6 @@ function installStyles() {
     const declaredCount = Number.isSafeInteger(resources?.declaredCount) ? resources.declaredCount : declared.length
     const loadedCount = Number.isSafeInteger(resources?.loadedCount) ? resources.loadedCount : 0
 
-    // 行的顺序就是 SKILL.md 自己声明的层级顺序：分组标题取自 `tiers[].title`，也就是正文里
-    // 那一个个小标题。没有分层信息时退回到扁平列表 —— 不替原文编一层结构出来。
     const rows = tiers.length
       ? tiers.flatMap((tier) => (tier.resourcePaths ?? []).map((path) => ({ path, tier: tier.title || null })))
       : declared.map((item) => ({ path: item.path, tier: null }))
@@ -1890,7 +1686,6 @@ function installStyles() {
         : h('div', props, ...body)
     }
 
-    // 分组标题只在它下面真有可见行时才出现 —— 一个空的分组标题比省掉它更糟。
     const line = []
     let tierSoFar = null
     for (const row of visible) {
@@ -1933,8 +1728,6 @@ function installStyles() {
         h('span', { className: 'st-fw-region-note' }, raw(localized(
           `声明 ${declaredCount} · 读取 ${loadedCount}`,
           `${declaredCount} declared · ${loadedCount} read`)))),
-      // 每一站既有名字也有"这一步做什么"：只列六个名字，读者看到的是一串术语；补上一句
-      // 它做什么，这条链才在读「资源是怎么按需展开的」而不是在念六个标签。
       h('ol', { className: 'st-fw-chain' },
         ...chain.map((stage, index) => {
           const hint = DISCLOSURE_STAGE_HINTS[stage.id]
@@ -1943,8 +1736,6 @@ function installStyles() {
             h('span', { key: 'l', className: 'st-fw-chain-label' }, raw(localized(stage.label.zh, stage.label.en))),
             hint ? h('span', { key: 'h', className: 'st-fw-chain-hint' }, raw(localized(hint.zh, hint.en))) : null)
         })),
-      // 读数块把这两个数摆在一起，是因为它们最容易被读成同一个：「声明 23 条」不等于
-      // 「读了 23 条」。左边那个 0 没有证据支撑时永远是 0，它空着本身就是要说的事实。
       h('div', { key: 'stat', className: 'st-fw-readstat' },
         h('span', { key: 'v', className: 'st-fw-readstat-value' }, raw(`${loadedCount} / ${declaredCount}`)),
         h('span', { key: 'l', className: 'st-fw-readstat-label' }, raw(localized('有读取证据 / 声明引用', 'with read evidence / declared')))),
@@ -2013,7 +1804,6 @@ function installStyles() {
               `${sectionCount} 个小节 · ${stepCount} 步声明流程`,
               `${sectionCount} sections · ${stepCount} declared steps`)))
             : null),
-        // 标题下面只留一句它回答什么问题：首屏要能直接看到蓝图，来历与免责句都放到末尾。
         h('p', { className: 'st-framework-sub' }, localized(
           '这个 Skill 由什么组成：先看蓝图，再看结构地图。',
           'What this Skill is made of: the blueprint first, then the structure map.'))),
@@ -2129,8 +1919,6 @@ function installStyles() {
               h('span', { className: 'st-steps-title' }, raw(step?.title ?? '')),
               h('span', { className: 'st-framework-kind' }, raw(flowKindLabel(step?.kind, language))),
               h('span', { className: 'st-framework-state' }, raw(flowEvidenceLabel(item.relationship, language)))),
-            // 没有东西可展示时不再写「相关运行证据：没有可展示的证据引用」—— 那等于先立一个
-            // 名头再当场收回，读起来像这一行出了故障。空就是一句话。
             hasAny
               ? h('dl', { className: 'st-steps-rows' },
                 ...rows.map(([label, value]) => [
@@ -2236,7 +2024,6 @@ function installStyles() {
       .filter((item) => !CLONE_LIMITATION_RESTATED.includes(item))
     const cloneFileCount = Number(result?.fileCount) || 0
     const cloneSkipped = Number(result?.skippedCount) || 0
-    // 「完整 Skill（42 个文件）」在一个 473 个文件的 Skill 上是一句假话 —— 用户要的是
     // 完整的，我们只拷进去了一部分，就必须在同一行里说出来，而不是塞进下面的小字列表。
     const copiedLine = result?.mode !== 'bundle'
       ? localized('复刻内容：仅 SKILL.md', 'Copied: SKILL.md only')
@@ -2283,7 +2070,6 @@ function installStyles() {
     ['resources', '资源', 'Resources'],
   ])
 
-  // 差异只许说事实（FR-EVO-014）。这四加一个是**闭集**：宿主回的 `status` 一定在这几个里，
   // 界面不许自己再发明一个「已优化」「更合理」之类的说法。
   const DIFF_WORD_TEXT = Object.freeze({
     added: ['新增', 'Added'],
@@ -2326,8 +2112,6 @@ function installStyles() {
   // v0.8 详情页左栏的「Skill 演进」块。（详见 docs/CLIENT-NOTES.md#evolutionsourcestate-01）
   function SkillEvolution({ skillName, lineage, source, diffPhase, onOpenDiff, openRef, onOpenModify, modifyOpenRef, lineageFieldMissing }) {
     const head = h('h3', null, localized('Skill 演进', 'Skill Evolution'))
-    // v0.9.1：「修改 Skill」与「查看差异」并排。两个分支都要有它 —— 没有血缘的 Skill
-    // （自己手写的、手动拷进来的）同样可以被修改，血缘只决定「有没有来源可比」。
     const modifyButton = h('button', {
       className: 'st-evo-open st-evo-modify',
       type: 'button',
@@ -2459,8 +2243,6 @@ function installStyles() {
               'data-kind': profile.kind ?? 'platform',
               'data-status': profile.status,
             },
-            // `profile.label` 是核心模块给的双语对象（`{zh, en}`），不是字符串：
-            // 直接当 children 交给 React 会抛 #31（Objects are not valid as a React child），
             // 而 `conversation.view` 没有错误边界，整页会白屏 —— 这一步必须显式选语言。
             h('code', null, raw(localized(profile.label?.zh ?? profile.id, profile.label?.en ?? profile.id))),
             h('span', { className: 'st-validation-profile-state' }, raw(validationStatusText(profile.status))),
@@ -2478,7 +2260,6 @@ function installStyles() {
             'data-role': 'validation-finding',
             'data-severity': finding.severity,
             // v1.1 §七：每条结论都要能追到出处。`standard` / `platform` 分开，
-            // 这样「这条是开放标准说的」和「这条是某家平台说的」在 DOM 里就能分辨。
             'data-source': finding.source ?? '',
             'data-source-kind': finding.sourceKind ?? 'platform',
           },
@@ -2487,8 +2268,6 @@ function installStyles() {
             h('span', { className: 'st-validation-finding-title' }, raw(ruleTitle(finding.id))),
             h('span', { className: 'st-validation-severity' }, raw(validationSeverityText(finding.severity)))),
           h('p', { className: 'st-validation-detail' }, raw(finding.detail)),
-          // Rule Provenance：规则 id 在上面，这里是「来源」与「说明」。
-          // 来源是静态 metadata（agentskills.io 规范 / DSH 装载源码 / 三家平台文档），
           // 运行时不联网读取标准文档。
           h('p', {
             className: 'st-validation-provenance',
@@ -2520,8 +2299,6 @@ function installStyles() {
             ...notes.map((note, index) => h('li', { key: `note-${index}` }, raw(note))))
           : null)
       : null
-    // 边界说明本来就是「这一屏回答了什么问题」的注脚，不是可折叠的附件：给它自己的卡，
-    // 标题就是它原来那句摘要（原来的 `details`/`summary` 收了，正文不必再点一下才看得见）。
     const limitsCard = limitations.length > 0
       ? h('section', { className: 'st-detail-card', 'data-role': 'validation-limitations' },
         h('h3', null, localized('这次验收查了什么、没查什么', 'What this check covers and what it does not')),
@@ -2544,8 +2321,6 @@ function installStyles() {
     ['assets', 'assets', 'assets'],
   ]
   const MODIFY_PROFILES = [
-    // v1.1：开放标准层排在平台之前。它是「这份 SKILL.md 符不符合 Agent Skills 开放标准」，
-    // 与某一家平台能不能装载是两回事，所以它自己坐一格，不是四家平台的合集。
     ['standard', 'Agent Skills Standard', 'Agent Skills Standard'],
     ['dsh', 'DSH', 'DSH'],
     ['microsoft', 'Microsoft', 'Microsoft'],
@@ -2590,8 +2365,6 @@ function installStyles() {
           'data-role': `detail-nav-${id}`,
           'data-module': id,
           'data-active': active === id ? 'true' : 'false',
-          // `page` 而不是 `true`：这一项代表的就是**当前这一屏**，`page` 是它的准确说法；
-          // 只说 `true` 的话，读屏软件会念成「当前项」，但不会说清当前项就是这一页。
           'aria-current': active === id ? 'page' : undefined,
           title: hint,
           onClick: () => onSelect(id),
@@ -2634,7 +2407,6 @@ function installStyles() {
 
   // v0.9.1 的「修改 Skill」对话框（`FR-MOD-*`）。（详见 docs/CLIENT-NOTES.md#modifyscopestatetext-01）
   function SkillModifyDialog({ sessionId, skillName, onClose, onDispatched }) {
-    // 注入缝：渲染烟测的 React 桩不跑 `useEffect`，所以对话框的默认那一帧（空意图 +
     // 默认范围）必须本身就渲染得出来，不依赖任何异步结果 —— 它是这个组件的正事。
     const [intent, setIntent] = React.useState('')
     const [scopes, setScopes] = React.useState(() => MODIFY_SCOPES.map((entry) => entry[0]))
@@ -2681,7 +2453,6 @@ function installStyles() {
           action: 'begin',
           intent,
           scopes,
-          // `common` 永远在里面：它是共同规范层，不是可选项（V0.9.0 的 `resolveSkillProfiles` 也是这么补的）。
           profiles: ['common', ...profiles],
         }),
       })
@@ -2845,7 +2616,6 @@ function installStyles() {
     const language = isEnglish() ? 'en' : 'zh'
     const changedScopeLabels = scopes.filter((scope) => scope.changed).map((scope) => modifyScopeText(scope.id))
     // 「这个任务是怎么来的」：把六样输入与主范围摆在明面上 —— 规格 §21 那条最核心的验收标准
-    // （Prompt 与这次修改之间的对应关系可追溯）靠的就是这一段，而不是靠一句「已针对本次修改」。
     const traceLines = []
     if (Array.isArray(instance?.trace?.sources) && instance.trace.sources.length > 0) {
       traceLines.push(localized(
@@ -2864,7 +2634,6 @@ function installStyles() {
       if (!text) return
       const done = () => { setInstancePromptCopied(true); setTimeout(() => setInstancePromptCopied(false), 1600) }
       // 只复制文本：绝不往输入框注入命令、绝不发消息、绝不触发 Agent（§十九）。
-      // 实例验收把这条纪律推到最前面：V0.10.0 的第一条边界就是「不自动运行」。
       if (navigator?.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => {})
     }
     const instanceBlock = h('section', { key: 'instance', className: 'st-detail-card st-mod-instance', 'data-role': 'mod-instance' },
@@ -3011,8 +2780,6 @@ function installStyles() {
     judgements: {},
     outcome: { source: 'user', text: '' },
     runRole: 'after',
-    // 哪一条算「改前 / 改后」由人标：键是 runId，值是 'before' | 'after'。
-    // 空对象不是错误 —— 卡片会先按指纹事实猜一次（`mismatch` 算改前、`match` 算改后）。
     runRoles: {},
     saved: false,
     warningCount: 0,
@@ -3179,8 +2946,6 @@ function installStyles() {
         h('button', { type: 'button', className: 'st-eval-button st-eval-primary', 'data-role': 'trigger-draft-save', disabled: phase === 'saving', onClick: onSaveCase }, raw(draft.caseId ? localized('保存修改', 'Save changes') : localized('创建用例', 'Create the case'))),
         h('button', { type: 'button', className: 'st-eval-button', 'data-role': 'trigger-draft-cancel', onClick: onCancelDraft }, raw(localized('取消', 'Cancel')))))
 
-    // 两次 Run 只在实验条件一致时才对照（`FR-TRIG-017`）。条件不同就逐项列出差异，
-    // 而不是给一个「看起来像结论」的对比 —— 这一版宁可少说一句。
     const compared = runs.length > 1 ? compareTriggerRuns({ before: runs[1], after: runs[0] }) : null
     const comparisonBlock = !compared ? null : (!compared.comparable
       ? h('div', { className: 'st-eval-block', 'data-role': 'trigger-comparison' },
@@ -3306,9 +3071,6 @@ function installStyles() {
       ? localized('有观察', 'Observed')
       : (status === 'not-observed' ? localized('没有观察到', 'Not observed') : unavailable)))
 
-    // 哪一条算改前、哪一条算改后：**先看事实** —— 运行时指纹与当前文件一致的那一条就是改后
-    // （`match === 'match'`），不一致的那一条是改前；用户在页面上标过的优先。事实也分不出来时
-    // **不给答案**：把两条都摆出来让人点，替用户挑一条等于让这一页看起来比实际更确定。
     const roleOf = (run) => {
       const tagged = run && typeof run.runId === 'string' ? runRoles[run.runId] : null
       return tagged === 'before' || tagged === 'after' ? tagged : null
@@ -3344,7 +3106,6 @@ function installStyles() {
       return String(run?.[key] ?? unavailable)
     }
 
-    // ── ① Case ───────────────────────────────────────────────────────────────
     const caseSection = h('section', { key: 'eval-case', className: 'st-detail-card', 'data-role': 'eval-case' },
       h('h3', null, raw(localized('① Evaluation Case', '① Evaluation Case'))),
       h('dl', { className: 'st-eval-grid' },
@@ -3380,8 +3141,6 @@ function installStyles() {
           disabled: busy,
           onClick: onSave,
         }, raw(localized('保存到本机', 'Save on this machine'))),
-        // 「生成」在两个状态里都在：已经有 Case 时它是**重新生成** —— 又改了一次 Skill 之后，
-        // 要测的是新那一版，而旧 Case 绑的是旧指纹（`FR-EVAL-004`：旧 Case 不会被改写）。
         canGenerate
           ? h('button', {
             className: 'st-eval-button',
@@ -3395,14 +3154,12 @@ function installStyles() {
         ? localized('这个 Case 已经在本机上了。它绑的是上面那个指纹 —— 文件再改一次，这个 Case 不会跟着变。', 'This case is on this machine. It is bound to the fingerprint above — a later edit will not move it.')
         : localized('本机还没有它的副本。「Case 身份」由宿主在保存时按内容算出来，客户端算不了。', 'There is no copy on this machine yet. The host derives the case identity from the content when saving; the client cannot.'))))
 
-    // ── ② 运行记录：判定 + 结果 + 记一次 ───────────────────────────────────────
     const runHint = !saved
       ? localized('先把 Case 保存到本机，再记运行 —— 运行记录要挂在一个有身份的 Case 上。', 'Save the case on this machine first, then record a run: a run hangs off a case that has an identity.')
       : (busy
         ? localized('正在记……条件、指纹、加载证据与工具活动都由宿主从会话日志与收据里取。', 'Recording… conditions, fingerprints, load evidence and tool activity all come from the host, out of the session log and receipts.')
         : localized('条件与指纹由宿主取；判定和结果由你给。这条记录会落成一份本机文件。', 'The host takes the conditions and fingerprints; you give the verdicts and the outcome. This run is written to a file on this machine.'))
 
-    // 判定按钮：每一条观察点三个值，再点一次同一个按钮就是撤掉这条判定。
     const judgementRows = observations.map((observation) => h('div', {
       key: observation.id,
       className: 'st-eval-judge',
@@ -3420,7 +3177,6 @@ function installStyles() {
       onClick: () => onJudge(observation.id, judgements[observation.id] === id ? '' : id),
     }, raw(verdictLabel(id)))))))
 
-    // 结果那一栏：文本是自由输入，来源只认 `user` / `agent`（`protocol` 由宿主从日志里读，不由人填）。
     const sourceButtons = EVALUATION_SOURCE_IDS
       .filter((id) => id !== 'protocol')
       .map((id) => h('button', {
@@ -3444,7 +3200,6 @@ function installStyles() {
       }),
       h('div', { className: 'st-eval-actions' }, ...sourceButtons))
 
-    // 「这一条算哪一版」：默认值会跟着上一条记录翻面，所以它得能改。
     const roleButtons = ['after', 'before'].map((id) => h('button', {
       key: id,
       className: 'st-eval-button',
@@ -3459,8 +3214,6 @@ function installStyles() {
       h('h5', null, raw(localized('这一条算哪一版', 'Which version this run counts as'))),
       h('div', { className: 'st-eval-actions' }, ...roleButtons))
 
-    // 运行记录要挂在有身份的 Case 上（`caseId` 是宿主算的）：没保存就点它，只会换回一句
-    //「本机没有这一份 Case」。`disabled` 只在这种真的不该点的时候为真。
     const runActions = h('div', { className: 'st-eval-actions' },
       h('button', {
         className: 'st-eval-button st-eval-primary',
@@ -3479,7 +3232,6 @@ function installStyles() {
       runActions,
       h('p', { className: 'st-eval-hint', 'data-role': 'eval-run-hint' }, raw(runHint)))
 
-    // ── ③ 运行记录列表（也是「哪一条算改前/改后」的改口处）─────────────────────
     const runsSection = runs.length ? h('section', { key: 'eval-runs', className: 'st-detail-card', 'data-role': 'eval-runs' },
       h('h3', null, raw(localized('③ 已经记下来的运行', '③ Runs recorded so far'))),
       h('p', { className: 'st-eval-hint' }, raw(localized('每一条都是「跑一次、记一次」。默认按事实分：运行时指纹与当前文件一致的那条算改后，不一致的算改前 —— 不对就在这里自己标。', 'Each entry is one run, recorded once. They are paired by fact: the run whose fingerprint matches the current file counts as “after”, the one that does not counts as “before”. Change it here if that is wrong.'))),
@@ -3499,7 +3251,6 @@ function installStyles() {
         }, raw(id === 'before' ? localized('算改前', 'Count as before') : localized('算改后', 'Count as after'))))))))
     ) : null
 
-    // ── ④ 条件 Before / After ────────────────────────────────────────────────
     const runColumn = (title, run) => h('div', { className: 'st-eval-column' },
       h('h5', null, raw(title)),
       run
@@ -3542,7 +3293,6 @@ function installStyles() {
           ? localized('要对照得先有两条记录：这一页现在只认出其中一边，或者两边都还没标。', 'A comparison needs two recorded runs: this page can only identify one side so far, or neither is tagged yet.')
           : localized('还没有运行记录，所以没有条件可摆。', 'There are no runs yet, so there are no conditions to lay out.'))))
 
-    // ── ⑤ 运行时证据：四段各看见了什么 ────────────────────────────────────────
     const evidenceSection = h('section', { key: 'eval-evidence', className: 'st-detail-card', 'data-role': 'eval-evidence' },
       h('h3', null, raw(localized('⑤ 运行时证据', '⑤ Runtime evidence'))),
       h('p', { className: 'st-eval-hint' }, raw(localized('同一个 Case、这一次运行里，四段各自看见了什么。每一段都写着它够不着什么。', 'For this run of the same case: what each of the four stages did and did not see. Every stage says what it cannot reach.'))),
@@ -3564,7 +3314,6 @@ function installStyles() {
           h('p', { className: 'st-eval-hint' }, raw(String(evidence.inequalitiesNote ?? '')))))
         : h('p', { className: 'st-eval-hint' }, raw(localized('还没有运行记录，所以这里没有证据可摆。', 'There is no run yet, so there is no evidence to lay out.'))))
 
-    // ── ⑥ 断言与对照：一条一条列，列完为止 ────────────────────────────────────
     const assertionRows = comparison
       ? comparison.rows.map((row) => h('div', { key: row.id, className: 'st-eval-assertion', 'data-role': 'eval-assertion', 'data-assertion': row.id },
         h('span', { className: 'st-eval-assertion-text' }, raw(String(row.text ?? ''))),
@@ -3587,7 +3336,6 @@ function installStyles() {
         ? h('div', { className: 'st-eval-assertions' }, ...assertionRows)
         : h('p', { className: 'st-eval-hint' }, raw(localized('还没有可列的断言：先记一条运行。', 'There is nothing to list yet: record a run first.'))))
 
-    // ── ⑦ 这一版刻意不出现的东西 ──────────────────────────────────────────────
     const forbiddenSection = h('section', { key: 'eval-forbidden', className: 'st-detail-card st-eval-forbidden', 'data-role': 'eval-forbidden' },
       h('h3', null, raw(localized('⑦ 这一版刻意不出现的东西', '⑦ What this version deliberately leaves out'))),
       h('p', { className: 'st-eval-hint' }, raw(localized('不是「还没做」，是永久不做。理由不是不想做，而是外部证据不支持批量结论：49 个公开 SWE Skill 里 39 个一点增益都没有、均值 +1.2%、3 个把表现拖低最多 10%、token 开销最高 +451%（arXiv 2603.15401）。所以这里只有证据，没有结论分。', 'Not “not yet” but “not ever”. The reason is not reluctance but evidence: of 49 public SWE skills, 39 showed no gain at all, the mean was +1.2%, three dragged performance down by up to 10%, and token cost rose by as much as +451% (arXiv 2603.15401). So this page holds evidence, never a total.'))),
@@ -3708,8 +3456,6 @@ function installStyles() {
     const comparison = diff?.comparison ?? null
     const sourceState = diffSourceState(comparison?.source)
     const limitations = Array.isArray(comparison?.limitations) ? comparison.limitations : []
-    // 任一侧读不到时三层都是 `unavailable`，但那不是「没有变化」。所以这一屏的正事就是
-    // 把那句话说清楚，而不是显示一条空列表让人以为两边一样（`FR-EVO-015`）。
     const unavailable = comparison?.status === 'unavailable'
     const subject = h('div', null,
       h('p', { className: 'st-diff-sub', 'data-role': 'diff-source-state', 'data-changed': sourceState.mark }, raw(sourceState.text)),
@@ -3795,8 +3541,6 @@ function installStyles() {
     const runs = Array.isArray(evaluation?.runs) ? evaluation.runs : []
     const record = evaluation?.caseRecord ?? null
     const runRoles = evaluation?.runRoles && typeof evaluation.runRoles === 'object' ? evaluation.runRoles : {}
-    // 哪一条算「改前 / 改后」：与「Skill 评测」卡**同一条规则**（人标过的优先；没人标就按指纹
-    // 事实分：`mismatch` 算改前、`match` 算改后；分不出来就不替用户挑，两条都摆着）。
     const roleOf = (run) => {
       const tagged = run && typeof run.runId === 'string' ? runRoles[run.runId] : null
       return tagged === 'before' || tagged === 'after' ? tagged : null
@@ -3857,8 +3601,6 @@ function installStyles() {
       }
       return false
     }
-    // 快照的文本只有一处来源：核心层的 `buildEvidenceExport()`。界面不自己拼一份，
-    // 否则「屏幕上的证据」与「复制出去的那份」迟早不是同一件事。
     const copyEvidence = () => {
       const text = JSON.stringify(buildEvidenceExport(model), null, 2)
       if (writeClipboard(
@@ -3897,7 +3639,6 @@ function installStyles() {
         ? h('p', { className: 'st-evidence-status-note', role: 'status', 'data-role': 'evidence-copy-note' }, raw(copyMessage))
         : null)
 
-    // ① Hero：当前证据状态 + 三态图例。没有 Success / Failure / Score 这类词 ——
     // 这一屏讲的是证据的性质，不是结果的好坏。
     const hero = h('div', { className: 'st-evidence-hero', 'data-role': 'evidence-hero' },
       h('p', { className: 'st-evidence-hero-title' }, raw(localized(
@@ -3914,7 +3655,6 @@ function installStyles() {
           `${model.statusCounts[id]} ${localized('条', 'items')}`)))),
       h('p', { className: 'st-evidence-hero-foot' }, raw(pairedText(model.notes.noScore))))
 
-    // ② Evidence Identity：这一屏每个结论都绑在同一个身份上；取不到的写「无法取得」。
     const identityRows = [
       ['evidence-skill-fingerprint', 'Skill fingerprint', identity.skillFingerprint.status, identity.skillFingerprint.value],
       ['evidence-source-identity', 'Source identity',
@@ -3939,7 +3679,6 @@ function installStyles() {
         'Only identities the system already holds appear here; what cannot be read stays unavailable.',
       ))))
 
-    // ③ 证据链 Definition → Load → Use → Outcome，右侧是这三条边界。
     const chain = h('section', { key: 'evidence-chain', className: 'st-detail-card', 'data-role': 'evidence-chain' },
       h('h3', null, raw(localized('证据链', 'Evidence chain'))),
       h('ol', { className: 'st-evidence-chain' },
@@ -3986,7 +3725,6 @@ function installStyles() {
         ))),
         limitationList([entry.limitation])))))
 
-    // ④ 证据状态语义表：五类对象，逐行给出状态 / 当前事实 / 来源 / 限制。
     const table = h('section', { key: 'evidence-table', className: 'st-detail-card', 'data-role': 'evidence-table' },
       h('h3', null, raw(localized('证据状态语义', 'Evidence status semantics'))),
       h('div', { className: 'st-evidence-rows', role: 'table' },
@@ -4010,7 +3748,6 @@ function installStyles() {
         h('span', { role: 'cell', className: 'st-evidence-cell st-evidence-cell-source' }, raw(pairedText(row.source))),
         h('span', { role: 'cell', className: 'st-evidence-cell st-evidence-cell-limitation' }, raw(pairedText(row.limitation)))))))
 
-    // ⑤ 证据新鲜度 / Drift：只报「这份证据绑的是哪一份 fingerprint」，不判新鲜或过期。
     const drift = h('section', {
       key: 'evidence-drift',
       className: 'st-detail-card',
@@ -4032,7 +3769,6 @@ function installStyles() {
     ))),
     limitationList(model.drift.limitations))
 
-    // ⑥ Evaluation → Evidence：条件逐项列出，拿不到就写 unavailable；对照只在条件一致时才成立。
     const evaluationTabs = [
       ['current', '本次 Run', 'Current run'],
       ['history', '历史 Run', 'Run history'],
@@ -4113,24 +3849,16 @@ function installStyles() {
     const [flash, setFlash] = React.useState('')
     const [activeHeading, setActiveHeading] = React.useState('')
     const [cloneOpen, setCloneOpen] = React.useState(false)
-    // v0.8：差异面板与它的数据。`status` 只要一侧 `comparison.source` 就够演进卡那一行用；
-    // 面板打开时复用同一份响应，不为了一句话再打一次路由。
     const [diffOpen, setDiffOpen] = React.useState(false)
     const [diffState, setDiffState] = React.useState({ phase: 'idle', diff: null, error: '' })
     const diffOpenRef = React.useRef(null)
-    // v0.9.1：一次「修改 Skill」事务的界面状态。`modification` 是和 `skill` / `diff` 同一种注入缝
     // —— 渲染烟测的 React 桩不跑 `useEffect`，所以这一帧必须能由 props 直接给出来。
     const [modifyOpen, setModifyOpen] = React.useState(false)
     const [modifyState, setModifyState] = React.useState(() => suppliedModification ?? { phase: 'idle' })
-    // v0.10.0：实例验收与 `modification` 同一种注入缝（React 桩不跑 `useEffect`）。
     // 它只是前端状态：刷新页面就没了，重新生成一次即可 —— 这里不存测试历史（§十二）。
     const [instanceTest, setInstanceTest] = React.useState(() => suppliedInstanceTest ?? { phase: 'idle' })
     // v1.0：评测。它也只活在页面上 —— Case 的**身份由宿主算**（客户端不许自己 sha256），
-    // 要落到本机得用户点一次「保存到本机」；`runs` 是这一次页面会话里记下来的运行。
     const [evaluation, setEvaluation] = React.useState(() => suppliedEvaluation ?? ({ ...EVALUATION_INITIAL_STATE }))
-    // V1.4：触发边界。与评测卡共用同一个模块与同一条路由，但**状态是分开的** —— 两套身份的
-    // 语义不同（触发用例的 `caseId` 不含 Skill 指纹），混成一个 state 迟早会让某一半读错身份。
-    // 默认停在「任务效果」：这是这一维原本的内容，不该因为多了一个模式而改变默认视野。
     const [evaluationMode, setEvaluationMode] = React.useState('effect')
     const [trigger, setTrigger] = React.useState(() => ({ ...TRIGGER_INITIAL_STATE }))
     // 进「触发边界」才第一次取数：停在「任务效果」的人不该为另一屏付一次请求。（详见 docs/CLIENT-NOTES.md#diffopenref-01）
@@ -4140,8 +3868,6 @@ function installStyles() {
       loadTriggerCases()
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在进入这一屏的那一帧取一次
     }, [evaluationMode, skillName])
-    // 用户这次说的修改意图。它是实例验收的六样输入之一，但**只活在页面上**：宿主不回传它，
-    // 插件也不落盘 —— 页面一刷新就没了，那时生成器照样能跑（只少一样来源，trace 里如实少一项）。
     const [lastIntent, setLastIntent] = React.useState('')
     const modifyOpenRef = React.useRef(null)
     const docRef = React.useRef(null)
@@ -4178,14 +3904,9 @@ function installStyles() {
     )
     const summary = detail?.summary ?? null
     const repository = detail?.repository ?? definition?.repository ?? null
-    // v0.8：血缘是宿主给出的**事实**，客户端不推断、不比对、不问相似度。`null` 就是
-    // 「本插件没有执行过这次复刻」——手动复制与用户自建都落在这一格（`FR-EVO-001`）。
     const lineage = detail?.lineage ?? null
-    // v0.8：老宿主（内存里还是 v0.7 那一代代码）的详情响应里**没有** `lineage` 这个键，
     // 而「确实没有复刻过」是 `lineage: null`。两者不能都渲染成同一句话（§6.11）。
     const lineageFieldMissing = Boolean(detail) && !Object.prototype.hasOwnProperty.call(detail, 'lineage')
-    // v0.9.0：验收结果是宿主在同一份详情响应里给的**规范事实**（不是分数、不是判断）。
-    // 同一条纪律：老宿主（内存里还是 v0.8 那一代代码）根本没有 `validation` 这个键，
     // 「字段缺失」与「这份 Skill 读不到」必须说成两句不同的话（§6.11）。
     const validation = detail?.validation ?? null
     const validationFieldMissing = Boolean(detail) && !Object.prototype.hasOwnProperty.call(detail, 'validation')
@@ -4196,7 +3917,6 @@ function installStyles() {
     const snapshot = runs[0]?.definitionSnapshot ?? null
     const observedHash = snapshot?.observedInstructionSha256 ?? observation?.observedInstructionSha256 ?? null
     const currentHash = snapshot?.currentInstructionSha256 ?? observation?.currentInstructionSha256 ?? null
-    // 三个状态里 `unavailable` 是第一等公民：缺一半哈希就是「无法比对」，既不能写成 mismatch，
     // 也不能写成「Skill 已失效」——那是从缺失推出的结论（§10）。
     const matchState = snapshot?.match || observation?.match || 'unavailable'
     const sha = content?.sha256 ?? ''
@@ -4212,16 +3932,11 @@ function installStyles() {
       return () => { cancelled = true }
     }, [sessionId, skillName, lineage ? lineage.lineageId : null])
 
-    // ── v1.0 评测：三个请求，全部落在同一条路由上（宿主按 `action` 分派）。
-    //    `caseId` 由宿主从 `hashInput` 算；条件与指纹由宿主从会话日志与收据里取。
-    //    客户端只回传它才有的两样东西：人点出来的判定、人写下的结论。
     const evalPost = (action, payload) => api('/evaluation', {
       method: 'POST',
       body: JSON.stringify({ sessionId, action, ...payload }),
     })
 
-    // 打开页面时问一次本机有没有这个 Skill 的评测 Case：`case-list` 只给身份摘要，
-    // 挑出最近更新的那一份再 `case-read`（它一次把 runs 也带回来）。**没有 Case 不是错误** ——
     // 空态自己会说「还没有」，这里绝不弹红字（§6.11：缺和错不能长成同一张脸）。
     React.useEffect(() => {
       let cancelled = false
@@ -4229,8 +3944,6 @@ function installStyles() {
       evalPost('case-list', { skillName })
         .then((body) => {
           const rows = Array.isArray(body?.cases) ? body.cases : []
-          // 宿主已经按 `updatedAt` 倒序回过（`listCases()`），这里只挑第一条**有身份**的。
-          // 再排一次会变成 `String(毫秒数).localeCompare(...)` —— 把数字当字符串比，不保险。
           const row = rows.find((entry) => entry && typeof entry.caseId === 'string' && entry.caseId) ?? null
           if (!row) {
             if (!cancelled) setEvaluation((previous) => (previous.caseRecord ? previous : { ...EVALUATION_INITIAL_STATE }))
@@ -4258,22 +3971,16 @@ function installStyles() {
       return () => { cancelled = true }
     }, [sessionId, skillName])
 
-    // 定义换了（重新加载、切 Skill）就换一份译文：一份对不上屏幕正文的译文比没有译文更糟。
-    // 依赖是 `skillName` + 指纹，不是 `detail` 对象 —— 同一个定义的两次读取不该清掉译文。
-    // 先看内存里有没有：翻译要跑一到三分钟，切走再切回来重跑一遍是浪费用户的等待。
     React.useEffect(() => {
       const cached = sha ? readCachedTranslation(translationCacheKey(sessionId, skillName, sha)) : null
       if (cached) {
-        // 回到一个已经翻好的 Skill，直接把中文摆出来 —— 用户切回来想看的正是它。
         setTranslation(cached)
         setTab('translated')
         return undefined
       }
       setTranslation({ state: 'idle', text: '', sha: '', error: '' })
       setTab('original')
-      // 内存里没有就问本机。中文阅读版是**跨会话**资产：退出 DSH 再进来应该还在，
       // 否则用户每开一次 DSH 都要等一到三分钟重新翻同一份文档（v0.7 §6）。
-      // 指纹对不上的旧译文宿主不会返回 —— 界面因此不可能把上一版的中文配给这一版的原文。
       if (!sha) return undefined
       let cancelled = false
       api(`/translation?skillName=${encodeURIComponent(skillName)}&sourceSha256=${encodeURIComponent(sha)}&targetLanguage=zh-CN`)
@@ -4292,14 +3999,11 @@ function installStyles() {
             fallbackChunks: Number(record.fallbackChunks) || 0,
             fallbackReasons: Array.isArray(record.fallbackReasons) ? record.fallbackReasons : [],
           }
-          // 顺手放进内存缓存：同一次会话里再切回来不必再问一次宿主。
           writeCachedTranslation(translationCacheKey(sessionId, skillName, sha), stored)
           setTranslation(stored)
           setTab('translated')
         })
         .catch(() => {
-          // 读不到就是没有中文：不弹错误、不阻塞渲染。对用户来说「没存过」与
-          // 「存过但这次读不出来」是同一件事 —— 现在没有中文，点翻译即可。
         })
       return () => { cancelled = true }
     }, [sessionId, skillName, sha])
@@ -4309,7 +4013,6 @@ function installStyles() {
       if (flashTimer.current) clearTimeout(flashTimer.current)
       setFlash(anchorId)
       flashTimer.current = setTimeout(() => setFlash(''), DOC_FLASH_MS)
-      // `scrollIntoView` 要等这一轮渲染落下节点，所以放到下一帧。
       requestAnimationFrame(() => {
         const node = docRef.current?.querySelector(`#st-audit-doc-${escapeSelector(anchorId)}`)
         node?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -4324,8 +4027,6 @@ function installStyles() {
         body: JSON.stringify({ sessionId, skillName, sourceSha256: sha, targetLanguage: 'zh-CN' }),
       })
         .then((body) => {
-          // 宿主的线格式是 `{translation: string, sourceSha256: string}` —— 译文是字符串，
-          // 指纹在顶层，不在译文对象里。这里按实测形状读，别按想象读。
           const text = typeof body?.translation === 'string' ? body.translation : ''
           // 宿主在翻译期间复查过指纹；它说变了就是变了，这份译文作废（§10 / §12.4）。（详见 docs/CLIENT-NOTES.md#runtranslation-01）
           if (!text) {
@@ -4345,7 +4046,6 @@ function installStyles() {
             text,
             sha,
             error: '',
-            // 宿主只有在**真的写进本机存储之后**才回 `saved: true`。界面靠这个布尔值
             // 决定说不说「已保存」—— 凭"我发起了写入"来说，就是 design.md §8.5 里
             // 那条「点击不等于完成」的错误。
             saved: body?.saved === true,
@@ -4402,7 +4102,6 @@ function installStyles() {
         h('span', null, localized('调用方式', 'Invocation')),
         h('code', null, raw(invocationLabel(runs[0]?.invocationType)))),
       // v0.7 §八：详情页上**唯一**的对象级动作。没有编辑、没有创建、没有优化 —— 多摆一个
-      // 竞争动作，用户就得先猜这两个按钮有什么区别，而答案往往是"没有"。
       h('button', {
         className: 'st-clone-open',
         type: 'button',
@@ -4433,8 +4132,6 @@ function installStyles() {
         ? h('p', { className: 'st-detail-side-note' }, localized('定义在本次运行之后被改动过。', 'The definition changed after this run.'))
         : null)
 
-    // 未解析就只留结论与理由：不放链接、不放按钮、也不放一个点不动的占位 ——「查不到」本身
-    // 就是这条信息，给它配一个禁用的控件只会让人以为还能点。
     const repositoryLimitation = Array.isArray(repository?.limitations) && repository.limitations.length
       ? limitationLabel(repository.limitations[0])
       : ''
@@ -4458,8 +4155,6 @@ function installStyles() {
       lineage,
       lineageFieldMissing,
       source: diffState.diff?.comparison?.source ?? null,
-      // 相位要一起传：`source` 为 `null` 有「还没问」和「问到了但读不到」两种成因，
-      // 卡片自己分不出来（`evolutionSourceState`）。
       diffPhase: diffState.phase,
       onOpenDiff: () => setDiffOpen(true),
       openRef: diffOpenRef,
@@ -4503,14 +4198,10 @@ function installStyles() {
       : localized('原文逐字来自 Skill 定义文件；这里不做任何改写。', 'The original text comes from the Skill definition file verbatim; nothing here rewrites it.')))
 
     const translationState = translation.state === 'loading'
-      // 分段翻译后这是一次**多段**调用，比原来的单次调用慢。等待时若不说清楚，用户会
-      // 以为界面卡死了 —— 而"以为卡死"的下一个动作通常是刷新，那会把进度全丢掉。
       ? h('p', { className: 'st-translate-error' }, raw(localized('正在逐段翻译…整份文档会分成若干段依次翻译，可能需要一到三分钟。翻译完成后会保存在本机。', 'Translating segment by segment — a long definition is split into several parts and translated in order, which can take one to three minutes. The result is saved on this machine.')))
       : translation.state === 'error'
         ? h('p', { className: 'st-translate-error' }, raw(localized('翻译没有完成。可以重试，原文不受影响。', 'Translation did not finish. You can retry; the original is unaffected.')))
         : translation.state === 'ready' && translation.fallbackChunks > 0
-          // 部分成功也要说清楚，并给出段数：用户能自己数出哪几段还是英文。
-          // 2026-10-01 起还要说**为什么** —— 上一次真实故障只报「有几段没成功」，
           // 原因只能靠事后跑探针才看出来，那是把诊断成本推给了用户。
           ? h('p', { className: 'st-translate-error' }, raw(localized(
             `有 ${translation.fallbackChunks} 段没有翻译成功${fallbackReasonSuffix(translation.fallbackReasons)}，那几段显示的是原文。其余已翻译。`,
@@ -4518,8 +4209,6 @@ function installStyles() {
           )))
           : null
 
-    // 成功态只在**宿主确认写进去了**之后出现。没存上就说没存上，而不是干脆不提 ——
-    // 下次进来发现中文没了，用户需要知道那次是"没保存"还是"被删了"。
     const translationSaved = translation.state === 'ready'
       ? h('p', { className: 'st-translate-saved', 'data-saved': translation.saved === true ? 'yes' : 'no' }, raw(translation.saved === true
         ? localized('✓ 中文阅读版已保存（本地保存）', '✓ Chinese reading version saved (locally)')
@@ -4552,14 +4241,10 @@ function installStyles() {
       docHeader,
       docNotice,
       // 失败后分段控件会退回「原文」，但**错误本身必须留在屏幕上**：一次静默失败比一次
-      // 摆在明面上的失败糟得多 —— 用户点过「中文预览」，他就得知道那一下没成。
       translationState,
       translationSaved,
       h('div', { className: 'st-detail-doc-body' }, outlineNav, documentScroll))
 
-    // 四层分开摆：框架（这个 Skill 由什么组成）→ 运行逻辑（这次会话观察到什么）→ 步骤证据
-    // （声明步骤各自有什么）→ SKILL.md 原文。它们以前挤在一张「流程图」里，于是 ui-craft
-    // 那样 11 个小节的 Skill 只显示成 4 步；分层之后，一张卡只说一件事。
     const framework = h(SkillFramework, {
       framework: detail?.framework ?? null,
       flow: detail?.flow ?? null,
@@ -4573,24 +4258,18 @@ function installStyles() {
     const runtimeLogic = h(RuntimeLogic, { runtimeLogic: detail?.runtimeLogic ?? null })
     const stepEvidence = h(StepEvidence, { flow: detail?.flow ?? null })
 
-    // 关闭后焦点回到打开它的那个按钮（`FR-EVO-018`）。浮层是**局部 UI 状态**：
-    // 按 Esc 不该等于后退，也不该把用户送回列表页 —— 他只是关掉一个面板。
     const closeDiff = () => {
       setDiffOpen(false)
       const target = diffOpenRef.current
       if (target && typeof target.focus === 'function') target.focus()
     }
 
-    // v0.9.1：同一条纪律 —— 关闭对话框后焦点回到「修改 Skill」。
     const closeModify = () => {
       setModifyOpen(false)
       const target = modifyOpenRef.current
       if (target && typeof target.focus === 'function') target.focus()
     }
 
-    // 「交给 Agent」成功 = 一条带协议的修改任务已经发到**当前会话**，接下来是 Agent 在
-    // 原生对话里读文件、提方案、问一次、再改。界面从这一刻起不轮询、不假装知道对方什么时候
-    // 收工，只把「对比本次修改」摆在那里，由用户决定什么时候看结果。
     const onDispatched = (body, dispatchedIntent) => {
       setModifyOpen(false)
       // 这次说的话要留下来：实例验收要按「用户想怎么改」对齐任务形状（规格 §18.1）。
@@ -4610,8 +4289,6 @@ function installStyles() {
             comparison: body?.comparison ?? null,
             released: body?.released === true,
           })
-          // 这一次响应顺带带回了最新的验收结果，直接换掉，不必再打一次 `/skill`：
-          // 两次读盘之间文件可能又变了，同一份事实只该有一个来源。
           if (body && Object.prototype.hasOwnProperty.call(body, 'validation')) {
             setFetched((previous) => (previous ? { ...previous, validation: body.validation } : previous))
           }
@@ -4654,14 +4331,11 @@ function installStyles() {
         ? {
           ...previous,
           phase: 'ready',
-          // 刚生成的 Case 在本机上**还没有身份**：`caseId` 要宿主从 `hashInput` 算出来，
           // 客户端不许自己 sha256。`caseId: ''` 就是「还没保存」，不是「身份是空字符串」。
           caseRecord: { ...built.case, caseId: '' },
           caseId: '',
           hashInput: built.hashInput,
-          // 身份还没落盘，之前那些运行记录属于**另一份身份**，不能顺手贴到这一份上。
           runs: [],
-          // 角色标记跟着 runs 一起清：`runRoles` 的键是 runId，留着别人的标记只会张冠李戴。
           runRoles: {},
           runRole: 'after',
           saved: false,
@@ -4676,8 +4350,6 @@ function installStyles() {
       const hashInput = evaluation.hashInput
       if (!record || typeof hashInput !== 'string' || !hashInput) return
       setEvaluation((previous) => ({ ...previous, phase: 'saving', message: '', error: '' }))
-      // 已经保存过的那一份会把 `caseId` 一起回传：宿主拿它和按内容重算的结果对一对，
-      // 对不上就拒收 —— 那条 400 正是「页面上的内容已经变了」的检测器。所以重算过 Case
       // 之后必须把旧的 `caseId` 丢掉（上面生成时就是这么做的），否则这条检测器会误报。
       evalPost('case-save', { case: { ...record, skillName }, hashInput })
         .then((body) => {
@@ -4699,12 +4371,8 @@ function installStyles() {
 
     const captureEvaluationRun = () => {
       if (typeof evaluation.caseId !== 'string' || !evaluation.caseId) return
-      // 这一条算哪一版：请求发出去之前先记住，响应回来时界面上的默认值可能已经翻了面。
       const role = evaluation.runRole === 'before' ? 'before' : 'after'
       setEvaluation((previous) => ({ ...previous, phase: 'capturing', message: '', error: '' }))
-      // 条件和指纹由宿主取（它会去读会话日志与收据）；这里只提交 `judgements` 与 `outcome`。
-      // 结果那栏留空时提交的 `text` 是空字符串，宿主按 `FR-EVAL-015` 记成 `unavailable` ——
-      // 「还没判」与「判成失败」在界面上永远不是同一句话。
       evalPost('run-capture', {
         caseId: evaluation.caseId,
         outcome: evaluation.outcome,
@@ -4718,7 +4386,6 @@ function installStyles() {
             phase: 'ready',
             runs: run ? [run, ...previous.runs] : previous.runs,
             runRoles: runId ? { ...previous.runRoles, [runId]: role } : previous.runRoles,
-            // 记完一条就把默认翻到另一版：要对照就得两版各有一条，而不是同一条点两次。
             runRole: role === 'after' ? 'before' : 'after',
             message: localized('这一次运行已经记下来了。', 'This run has been recorded.'),
             error: '',
@@ -4729,8 +4396,6 @@ function installStyles() {
         })
     }
 
-    // 判定按钮：`pass` / `fail` / `unknown` 由人点，插件一个都不判。再点一次同一个按钮
-    // 就是撤掉这条判定（回到「还没判」）—— 所以传进来的空值是**删除**，不是「判成失败」。
     const judgeEvaluationObservation = (observationId, verdict) => {
       if (typeof observationId !== 'string' || !observationId) return
       if (verdict && !EVALUATION_VERDICT_IDS.includes(verdict)) return
@@ -4742,7 +4407,6 @@ function installStyles() {
       })
     }
 
-    // 结果那一栏：文本与来源都只由人给。来源只认 `user` / `agent`（`protocol` 不由人填，
     // 那是宿主从会话日志里读出来的东西）。
     const changeEvaluationOutcome = (patch) => {
       if (!patch || typeof patch !== 'object') return
@@ -4759,7 +4423,6 @@ function installStyles() {
       })
     }
 
-    // 哪一条算改前 / 改后。`runId` 给了就改这一条的标记，没给就是改「下一条记哪一版」的默认值。
     const tagEvaluationRun = (role, runId) => {
       if (role !== 'before' && role !== 'after') return
       setEvaluation((previous) => (typeof runId === 'string' && runId
@@ -4833,7 +4496,6 @@ function installStyles() {
     const cancelTriggerDraft = () => setTrigger((previous) => ({ ...previous, draft: null, error: '' }))
 
     // 提示词超长时**拒绝保存并说明原因**，不许静默截断（`FR-TRIG-006`）：截断会让
-    // 「这条用例测的是什么」失真，而用户以为自己测的还是原来那句话。
     const saveTriggerCase = () => {
       const draft = trigger.draft
       if (!draft) return
@@ -4897,7 +4559,6 @@ function installStyles() {
       setTrigger((previous) => ({ ...previous, phase: 'capturing', message: '', error: '' }))
       evalPost('trigger-run-capture', {
         caseId,
-        // 要读的是**哪一个会话**：默认就是当前这个（用户正在那个新会话里记录观察）。
         targetSessionId: sessionId,
         // 这句是用户声明，不是观测；不给声明就只能是 unconfirmed。
         freshSession: trigger.freshSession === 'user-confirmed' ? 'user-confirmed' : 'unconfirmed',
@@ -4916,7 +4577,6 @@ function installStyles() {
         .catch((reason) => setTrigger((previous) => ({ ...previous, phase: 'error', error: String(reason?.message || 'unavailable') })))
     }
 
-    // 复制只走剪贴板，**不写文件、不新增路由**：这条纪律 V1.2 已经付过一次代价（见
     // `FR-EVIDENCE-012`）。失败就如实说，不许给出一个假的成功态。
     const copyTriggerText = (text, done) => {
       const clipboard = globalThis?.navigator?.clipboard
@@ -4931,7 +4591,6 @@ function installStyles() {
     }
 
     const copyTriggerSuite = () => {
-      // 只带用例内容（提示词 / 期望 / 身份），**不带**任何一次运行的细节 ——
       // 测试集是用户资产，运行记录不是它的附件。
       const payload = {
         schemaVersion: 1,
@@ -4958,9 +4617,6 @@ function installStyles() {
       onOpenModify: () => setModifyOpen(true),
     })
 
-    // v1.0：评测卡排在「本次修改对比 / 实例验收」之后 —— 那两块说的是「这次改了什么」，
-    // 它说的是「改完以后拿同一个 Case 跑两次看到了什么」。没有修改事务时它显示空态并说明
-    // Case 从哪里来，不催用户去点一个注定失败的东西。
     const skillEvaluation = h(SkillEvaluationCard, {
       evaluation,
       canGenerate: Boolean(modifyState?.comparison),
@@ -4972,8 +4628,6 @@ function installStyles() {
       onRole: tagEvaluationRun,
     })
 
-    // V1.4：同一个「Skill 评测」模块里的两个模式。**不新增模块、不新增页面** ——
-    // 两件事回答的是同一个问题的两面：任务效果问「做完这件事效果如何」，触发边界问
     // 「这个 Skill 该不该在这类任务里出现」。模式条本身没有 hook，切换只改容器里那个 state。
     const evaluationModeBar = h('div', { className: 'st-eval-actions', 'data-role': 'evaluation-mode-bar' },
       h('button', {
@@ -5008,9 +4662,6 @@ function installStyles() {
       onCopyPrompt: (text) => copyTriggerText(text, localized('测试提示词已复制到剪贴板。', 'The test prompt is on the clipboard.')),
     })
 
-    // V1.2：证据模块复用**同一个** evaluation state（不另开一次请求，也不复制一份状态）——
-    // 证据链里的 Case / Run / 条件应该和评测模块看到的是同一份事实。
-    // 「查看当前评测」只切模块，不新开 session、不新开页面。
     const skillEvidence = h(SkillEvidenceCard, {
       detail,
       evaluation,
@@ -5026,9 +4677,6 @@ function installStyles() {
       evidence: [stepEvidence],
       runtime: [runtimeLogic],
       modification: hasModification ? [skillModification] : [],
-      // Definition 是**基础定义信息**，不是新的一级导航：文件、指纹、本次使用、定义来源、
-      // repository 与血缘这三张卡一直是详情页上的事实，V1.1 只是把它们从左边挪进模块。
-      // 数据模型没有重设计，渲染代码就是原来那三张卡。
       definition: [sideDefinition, sideRepository, sideEvolution],
       document: [docPanel],
     }
@@ -5056,7 +4704,6 @@ function installStyles() {
         ? h(SkillDiffPanel, {
           sessionId,
           skillName,
-          // 已经在卡片那一步算好的就复用；没算好（还在读、或者上一次失败了）就由面板自己问一次 ——
           // 那正好也是一次重试。
           diff: diffState.phase === 'ready' ? diffState.diff : null,
           onClose: closeDiff,
@@ -5105,7 +4752,6 @@ function installStyles() {
         'No add time is readable on this machine, so this list is in name order.',
       ))
     }
-    // 血缘读不到时单独说一句：卡片上少了「复刻自」那一行，不能让读者以为是「没复刻过」。
     if (Array.isArray(limitations) && limitations.includes('lineage-unavailable')) {
       sentences.push(localized(
         '读不到复刻记录，所以卡片上没有「复刻自」那一行。',
@@ -5131,15 +4777,11 @@ function installStyles() {
         .catch((reason) => {
           if (cancelled) return
           setState({ loading: false, error: String(reason?.message || 'unavailable'), installed: null })
-          // 页头也要知道「读不到」：只报 null 的话，正文说读取失败、页头还在说"正在读取"，
-          // 同一屏上两句话互相打脸（这就是 sessionStatus 注释里那条规矩的由来）。
           onMeta?.({ error: true })
         })
       return () => { cancelled = true }
     }, [sessionId, reloadSignal, onMeta])
 
-    // 同上：正文里没有标题了，页面名由顶栏的入口和状态行走着，这里只留语义。
-    // 它在**每一个**分支里都渲染 ——「这一页是什么」不该由请求成不成功决定。
     const title = h('h2', { className: 'st-sr' }, localized('已安装的 Skill', 'Installed Skills'))
 
     if (state.error) {
@@ -5160,7 +4802,6 @@ function installStyles() {
 
     return h('div', { className: 'st-installed' },
       title,
-      // 顺序说明放在网格**外面**：过滤到零个结果时它也要在 —— 「为什么是空的」与
       // 「这张表按什么排的」是两件事。
       h(InstalledOrderNote, { ordering: state.installed?.ordering, limitations: state.installed?.limitations }),
       h(InstalledSkillGrid, { skills: visible, needle, onOpen }))
@@ -5191,7 +4832,6 @@ function installStyles() {
       type: 'button',
       className: 'st-installed-card',
       'data-skill': skill.name,
-      // v1.5：行式。图标砖 + 文字列 + 悬停才出现的箭头；整行仍然只有一个入口。
       onClick: () => onOpen?.(skill.name, 'installed'),
     },
     h('span', { className: 'st-installed-card-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'skill', size: 17 })),
@@ -5206,8 +4846,6 @@ function installStyles() {
       skill.invocation?.userInvocable === false
         ? h('span', null, localized('不能用 /name 调用', 'Not invocable with /name'))
         : null,
-      // v0.9.2：两件**不同**的事实分开写。「加入本机」是它什么时候来到这台机器（目录
-      // birthtime，改正文不会变），「复刻自」是它从哪来（v0.8 血缘）。合成一句含糊的
       // 「创建时间」就等于把两件事都说不清楚。
       formatAddedAt(skill.addedAt) ? h('span', null, localized(
         `${formatAddedAt(skill.addedAt)} 加入本机`,
@@ -5217,9 +4855,6 @@ function installStyles() {
         `复刻自 ${skill.lineage.sourceSkillName}`,
         `Cloned from ${skill.lineage.sourceSkillName}`,
       )) : null,
-      // provider 同理**只在不是默认值时**说：`filesystem` 是内部词，69 张卡里出现 68 次
-      // 等于没有信息；但换成插件提供时（实测有 1 个 `dsh-tauri-pet`）读者需要知道它不是
-      // 盘上那个目录里的文件。这也是同一个原则：说例外，不说默认。
       skill.provider && skill.provider !== 'filesystem'
         ? h('span', null, skill.provider)
         : null)),
@@ -5235,8 +4870,6 @@ function installStyles() {
     // v0.6 §7：一级页面只有两个 —— 「本次 Skill」（这次对话加载过哪些）与「已安装 Skill…（详见 docs/CLIENT-NOTES.md#sessionid-01）
     const PAGES = ['current', 'installed']
     // 旧键必须落到**新的**第一屏，而不是白屏：`skills`/`audit`/`map`/`runtime`/`receipt`
-    // 都是 v0.5 的会话视图，`catalog` 是旧的「我的 Skill」工作台。老书签与老存储值都会
-    // 经过这里，所以「被删掉的页面」永远不会以空白的形式复活。
     const LEGACY_VIEWS = { skills: 'current', audit: 'current', map: 'current', runtime: 'current', receipt: 'current', catalog: 'installed' }
     const normalizeView = (value) => (PAGES.includes(value) ? value : LEGACY_VIEWS[value] ?? null)
     let queryView = null
@@ -5265,7 +4898,6 @@ function installStyles() {
     const initialView = (() => {
       if (queryView) return queryView
       // 回到上次那个详情页时，返回目标必须还是它当初进来的那个列表 —— 否则「返回」会
-      // 把用户送到另一个列表，而那个列表里可能根本没有这个 Skill。
       const fromPage = restoredPage.current?.from
       if (fromPage) return fromPage
       try {
@@ -5287,8 +4919,6 @@ function installStyles() {
       const page = restoredPage.current
       return page ? { name: page.skill, from: page.from } : null
     })
-    // 详情页停在哪个模块由这里持有，再作为 `initialModule` 灌回详情页（那是详情页的注入缝，
-    // 见 `SkillDetailPage` 的说明）：切走再回来时，详情页是重新挂载的，初值就是这里记住的那一维。
     const [detailModule, setDetailModule] = React.useState(() => restoredPage.current?.module ?? null)
     const preferenceSession = React.useRef(null)
     const rootRef = React.useRef(null)
@@ -5341,7 +4971,6 @@ function installStyles() {
     React.useLayoutEffect(() => {
       const node = rootRef.current
       if (!node) return undefined
-      // Nearest ancestor the host has given a definite height — resolved once, not per resize.
       let host = null
       for (let el = node.parentElement; el && el !== document.documentElement; el = el.parentElement) {
         const style = getComputedStyle(el)
@@ -5353,8 +4982,6 @@ function installStyles() {
       hostAncestorRef.current = host
       const measure = () => {
         const available = Math.floor(host.getBoundingClientRect().bottom - node.getBoundingClientRect().top)
-        // Bounded: an embedded view never needs to claim more than the host offers, and a
-        // negative result means the root is outside its host, which CSS should handle instead.
         setHostHeight((prev) => {
           const next = available > 0 ? available : 0
           return prev === next ? prev : next
@@ -5372,14 +4999,8 @@ function installStyles() {
       try {
         const next = await api(`/context?sessionId=${encodeURIComponent(sessionId)}`)
         if (preferenceSession.current !== sessionId) {
-          // 从会话级存储里回到某个详情页时**不覆盖这一屏**：那条记录已经带了返回目标
-          // （`from`），而宿主偏好说的是「默认从哪个列表开始」—— 两件事不该互相顶掉。
           if (!queryView && !restoredPage.current) {
-            // 只认带当前版本号的偏好：没有版本号说明它来自旧 IA，那里的 `map` 是缺省而不是选择。
             const stated = next.preferences?.version === PREFERENCE_VERSION ? normalizeView(next.preferences?.defaultView) : null
-            // `stated` 已经被 normalizeView 限死在 PAGES 里了，所以再拿旧词汇问一遍
-            // （`stated === 'skills' || stated === 'map'`）只会把**两个合法页面全部丢掉**：
-            // 用户把「已安装 Skill」设为默认页，每次打开还是落在「本次 Skill」。
             const preferred = stated ?? initialView
             setView(preferred)
           }
@@ -5391,7 +5012,6 @@ function installStyles() {
 
     React.useEffect(() => {
       setData(null); setInstalledQuery(''); setCatalogMeta(null)
-      // 会话换了就重读那条记录：只有**还是同一个会话**时才回到上次那一页（`readPage`
       // 自己会比对 `sessionId`，对不上就返回 null，于是回到列表）。
       const page = readPage()
       restoredPage.current = page
@@ -5409,14 +5029,9 @@ function installStyles() {
         .catch(() => setError('默认页面已切换，但暂时无法保存到下次启动。'))
     }
 
-    // 页头那颗状态点只说**当前这一页**的数据可不可信：已安装列表要么目录完整、要么只是
-    // 已确认的部分；本次 Skill 要么读到了、要么没读到。它不再引用收据的 coverage —— 收据
-    // 已经不是页面，用它的状态去点亮一个页面标题会让两件事看起来是同一件。
     const liveState = view === 'installed'
       ? (!catalogMeta ? 'unknown' : catalogMeta.error || catalogMeta.coverage !== 'complete' ? 'unknown' : 'active')
       : (currentMeta?.error ? 'unknown' : currentMeta ? 'active' : 'unknown')
-    // 页头的 `skills` 副标题只数 Skill 加载：Turn / Node / Edge 计数属于运行视图，
-    // 放在第一屏会把「本次用了哪些 Skill」重新变成「本次运行了多少东西」。
     const loadedTraces = (data?.receipt?.traceEvents ?? []).filter((trace) => trace?.status === 'loaded')
     const loadedSkillCount = new Set(loadedTraces.map((trace) => trace?.skillName).filter(Boolean)).size
     // v0.6 §4：Runtime 视图（运行流程 / 运行图谱 / Runtime Inspector /…（详见 docs/CLIENT-NOTES.md#loadedskillcount-01）
@@ -5436,11 +5051,8 @@ function installStyles() {
           ? localized(`目录可能不完整 · 已发现 ${catalogMeta.totalCount ?? 0} 个 Skill`, `Catalog may be incomplete · ${catalogMeta.totalCount ?? 0} Skill(s) found`)
           : null
 
-    // 顶栏那一格读的是哪个状态行。已安装页在一切正常时为 null（整格留空），
-    // 本次 Skill 页仍然报它自己的工作区与计数 —— 只有被圈出来的那一句被删掉。
     const headerStatus = view === 'installed' ? catalogStatus : sessionStatus
 
-    // 三处导航动作都顺手更新那条会话级记录：进详情页写一条、换模块改写它、返回列表清掉它。
     // 它们都留在这里而不是详情页里 —— 存储 API 不许进详情页（§12.4）。
     function openDetail(name, from) {
       setOpenSkill({ name, from })
@@ -5459,7 +5071,6 @@ function installStyles() {
     }
 
     // §6：第一屏是这次对话加载过的 Skill 卡片。它自己读 `/skills`，因为「哪些 Skill 被加载过」
-    // 与「这次会话的收据里有什么」是两个问题，前者不该等后者的四路投影（context/runtime/…）。
     const sessionContent = h(CurrentSkillPage, {
       sessionId,
       loadedSkillCount,
@@ -5469,7 +5080,6 @@ function installStyles() {
       onOpen: openDetail,
     })
 
-    // 两个一级页面各自拥有自己的分栏（Skill 工作台是三栏、已安装列表是网格），所以它们
     // 直接成为正文，不再套一层单列内边距的包装。
     // §8：Skill Detail 是唯一的二级页面，两个列表共用它。返回目标来自进入时的列表（§8.4）。
     const detailContent = openSkill
@@ -5478,9 +5088,7 @@ function installStyles() {
         skillName: openSkill.name,
         backLabel: openSkill.from === 'installed' ? localized('已安装 Skill', 'Installed Skills') : localized('本次 Skill', 'Skills in this run'),
         onBack: closeDetail,
-        // 上次停在哪个模块由根组件记着（会话级），这里只把它作为初值灌回去。
         initialModule: detailModule,
-        // 模块换了一次就回写一次 —— 这样「切走再回来」回到的是刚才读的那一维，而不是框架首页。
         onModuleChange: rememberModule,
       })
       : null
@@ -5499,9 +5107,7 @@ function installStyles() {
     // 界面要挂上去了：先确认样式表在（§见 ensureStylesheet 的说明）。
     ensureStylesheet()
     return h('section', { ref: rootRef, 'data-plugin': 'dsh-skill-trace', 'data-conversation-composer-overlay': '', className: hostComposerHeight ? 'st-host' : undefined, style: {
-      // --st-host-composer-h keeps this panel clear of the host composer; --st-host-h is the
       // height measured from the host's own content area (§Layout Contract). Both are plain
-      // custom properties, so an absent measurement simply falls back in CSS.
       ...(hostComposerHeight ? { '--st-host-composer-h': `${hostComposerHeight}px` } : null),
       ...(hostHeight ? { '--st-host-h': `${hostHeight}px` } : null),
     }, 'aria-label': view === 'installed' ? 'Skill 洞察 已安装 Skill' : 'Skill 洞察 本次 Skill 使用记录' }, h('div', { className: 'st-shell' },
@@ -5510,24 +5116,18 @@ function installStyles() {
         h('div', { className: 'st-view-switch', role: 'group', 'aria-label': 'Skill 页面' },
           h('button', { className: 'st-view-button', type: 'button', 'aria-pressed': view === 'current', onClick: () => chooseView('current') }, h(Icon, { name: 'skill', size: 15 }), localized('本次 Skill', 'Skills in this run')),
           h('button', { className: 'st-view-button', type: 'button', 'aria-pressed': view === 'installed', onClick: () => chooseView('installed') }, h(Icon, { name: 'list', size: 15 }), localized('已安装 Skill', 'Installed Skills'))),
-        // 导航后面这一格说的是「你正在看的这堆数据是什么」。在两个列表页上它是状态行
-        // （workspace 标签、计数，以及「宿主可能仍在运行旧版本」这类警告）；进了二级页
-        // 它就换成返回键 —— 位置固定，内容跟着层级走。
         h('div', { className: 'st-context' },
           openSkill
             ? h(DetailBackButton, {
               backLabel: openSkill.from === 'installed' ? localized('已安装 Skill', 'Installed Skills') : localized('本次 Skill', 'Skills in this run'),
               onBack: closeDetail,
             })
-            // 状态行为 null 时整格留空（连状态点一起）—— 一个孤零零的绿点没有主语，
-            // 读者只会猜它在说什么。寂静只在「一切正常」时发生，见 catalogStatus 的注释。
             : (headerStatus
               ? h(React.Fragment, null,
                 h('span', { className: 'st-live', 'data-state': liveState }),
                 h('span', { className: 'st-context-text' }, raw(headerStatus)))
               : null)),
         h('div', { className: 'st-header-actions' },
-          // 搜索框只在「已安装列表真的读到了」的时候出现：目录读失败时摆一个搜不出东西的输入框，
           // 等于把一次失败伪装成一个可用功能。
           view === 'installed' && !openSkill && catalogMeta && !catalogMeta.error
             ? h(InstalledSearchBox, { query: installedQuery, onQueryChange: setInstalledQuery })
@@ -5551,20 +5151,11 @@ function installStyles() {
   module.exports.__pure = { resolveSkillListState, alignOutlineToTranslation, invocationLabel, renderSkillMarkdown }
   module.exports.__views = {
     Workbench, CurrentSkillPage, SkillDetailPage, SkillFramework, DetailBackButton, InstalledSkillsPage, InstalledSkillGrid, InstalledSearchBox, SkillCard, TraceState,
-    // 框架与运行逻辑各自成组件，就能在**没有浏览器**的情况下把它们渲染一遍：措辞风险只有
-    // 渲染出来才看得见，而"未执行"这类词在源码里根本搜不到 —— 它是一条不存在的分支。
     FrameworkStructure, DeclaredWorkflow, ProgressiveDisclosure, OtherSections, RuntimeLogic, StepEvidence,
-    // v0.7：复刻对话框与它的成功态也要能在无浏览器的情况下渲染一遍 —— 「✓ 已创建」这句话
-    // 只该出现在宿主的回执之后，而那条分支只有把组件真的渲染出来才会被执行。
     SkillCloneDialog,
-    // v0.8：演进卡与差异面板同样要能离线渲染。理由与上面那条一样，而且这次更硬 ——
-    // 「读不到来源」那一屏是**错误态**，它一旦渲染成空列表，用户看到的就是「没有变化」。
     SkillEvolution, SkillDiffPanel,
-    // v0.9.1：修改对话框与「本次修改对比」块也要能离线渲染。「无法比较」那一屏尤其要 ——
-    // 它一旦渲染成一份空结果，用户读到的就会是「这次修改什么都没变」。
     SkillModifyDialog, SkillModificationPanel,
     // v1.1：详情级导航本身也要能离线渲染一遍。它是这一版新加的**唯一**入口控件，而它
-    // 不渲染任何 Skill 内容 —— 「点哪一项就选中哪一维」这条接线只有把按钮真的渲染出来、
     // 再调一次它的 onClick 才验得了（源码断言只能证明那行字符串出现过）。
     DetailNav,
     // V1.2：证据卡也要能离线渲染一遍。它整屏都是**措辞**（三态词、四条限制、三条边界、（详见 docs/CLIENT-NOTES.md#content-04）
