@@ -1005,14 +1005,33 @@ function installStyles() {
 
       @media(max-width:1180px){.st-detail-body{grid-template-columns:232px minmax(0,1fr);gap:24px}}
       @media(max-width:980px){
-        .st-detail-body{grid-template-columns:minmax(0,1fr);gap:0;padding:10px 16px 24px}
+        .st-topbar{gap:12px;padding:0 14px}
+        .st-view-button{padding:0 4px}
+        .st-view-button svg{display:none}
+        .st-context{display:none}
+        .st-detail-back{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .st-detail-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:12px;padding:10px 16px 24px}
         .st-detail-side{display:block;padding:14px 12px 10px}
-        .st-detail-nav{display:flex;gap:2px;overflow-x:auto;border-top:1px solid var(--st-line)}
+        .st-detail-nav{display:block;border-top:1px solid var(--st-line)}
+        .st-detail-nav-title{display:none}
+        .st-detail-nav-list{display:flex;flex-direction:row;gap:2px;overflow-x:auto;padding-top:8px}
         .st-detail-nav-item{width:auto;flex:none;white-space:nowrap;height:28px;padding:0 9px;font-size:12px}
         .st-skill-card-desc,.st-installed-card-desc{display:none}
         .st-installed-grid{grid-template-columns:minmax(0,1fr)}
+        .st-fw-blueprint{grid-template-columns:repeat(2,minmax(0,1fr))}
+        .st-fw-stop{border-left:0;border-top:1px solid var(--st-line);padding:10px 0 0;margin-top:10px}
+        .st-fw-stop-item:nth-child(1) .st-fw-stop,.st-fw-stop-item:nth-child(2) .st-fw-stop{border-top:0;margin-top:0;padding-top:0}
+        .st-fw-map-list{grid-template-columns:repeat(2,minmax(0,1fr))}
         .st-fw-pair{grid-template-columns:minmax(0,1fr);border-top:0;padding-top:0}
-        .st-fw-pair .st-fw-region + .st-fw-region{border-left:0;padding-left:0;margin-left:0;border-top:1px solid var(--st-line);margin-top:18px;padding-top:18px}
+        .st-fw-pair > .st-fw-detail{border-left:0;padding-left:0;margin-left:0;border-top:1px solid var(--st-line);margin-top:18px;padding-top:18px}
+      }
+      @media(max-width:560px){
+        .st-fw-blueprint{grid-template-columns:minmax(0,1fr)}
+        .st-fw-stop-hint{min-height:0}
+        .st-fw-stop-item .st-fw-stop{border-top:1px solid var(--st-line);padding-top:10px;margin-top:10px}
+        .st-fw-stop-item:first-child .st-fw-stop{border-top:0;padding-top:0;margin-top:0}
+        .st-fw-map-list{grid-template-columns:minmax(0,1fr)}
+        .st-detail-main{padding:14px 14px 16px}
       }
 `
     if (previous) previous.replaceWith(style)
