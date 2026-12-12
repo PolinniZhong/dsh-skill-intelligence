@@ -934,6 +934,10 @@ function installStyles() {
       .st-detail-side-desc{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.65;color:var(--st-text-2)}
       .st-clone-open{height:30px;border:1px solid var(--st-line-2);border-radius:7px;background:var(--st-surface);color:var(--st-text);font-size:12px}
       .st-clone-open:hover{background:var(--st-surface-2)}
+      .st-evo-open{width:auto;height:30px;margin-top:10px;padding:0 12px;border:1px solid var(--st-line-2);border-radius:7px;background:var(--st-surface);color:var(--st-text);font-size:12px}
+      .st-evo-actions .st-evo-open{flex:0 0 auto}
+      .st-evo-modify{border-color:var(--st-line-2);background:var(--st-surface)}
+      .st-evo-open:hover{border-color:var(--st-line-2);background:var(--st-surface-2)}
 
       .st-runtime,.st-steps,.st-eval,.st-ev,.st-mod,.st-diff{min-width:0}
       /* 状态一律「点 + 中性文字」：胶囊只保留语义，不保留颜色底 */
