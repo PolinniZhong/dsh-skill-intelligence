@@ -1046,6 +1046,12 @@ function installStyles() {
       .st-installed-card-name{font-size:13px;font-weight:600;letter-spacing:.01em}
       .st-installed-card-desc{font-size:11.5px;line-height:1.5;color:var(--st-text-2);display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
       .st-installed-card-meta{gap:8px;font-size:11px;color:var(--st-text-3);padding-top:0}
+      .st-installed-card{flex-direction:row;align-items:flex-start;gap:12px}
+      .st-installed-card-icon{width:34px;height:34px;border-radius:8px;background:var(--st-surface-2);color:var(--st-text-2);display:flex;align-items:center;justify-content:center;flex:none}
+      .st-installed-card-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;text-align:left}
+      .st-installed-card-name{display:block;font-size:13px;font-weight:600}
+      .st-installed-card-go{opacity:0;color:var(--st-text-3);font-size:14px;align-self:center;flex:none;transition:opacity .16s ease}
+      .st-installed-card:hover .st-installed-card-go{opacity:1}
 
       .st-detail-body{grid-template-columns:280px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:40px;padding:14px 26px 30px}
       .st-detail-side{background:var(--st-surface);border-radius:12px;padding:16px 14px 12px;gap:0}
@@ -1542,7 +1548,7 @@ function installStyles() {
       'data-skill': name,
       onClick: onOpen,
     },
-    h('span', { className: 'st-skill-card-icon', 'aria-hidden': 'true' }, 'S'),
+    h('span', { className: 'st-skill-card-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'skill', size: 17 })),
     h('span', { className: 'st-skill-card-body' },
       h('span', { className: 'st-skill-card-name' }, raw(name)),
       description ? h('span', { className: 'st-skill-card-desc' }, raw(description)) : null,
@@ -5658,10 +5664,11 @@ function installStyles() {
       type: 'button',
       className: 'st-installed-card',
       'data-skill': skill.name,
-      // v0.7 §4：整张卡片就是一个入口，复用第一个列表页那个 <button> 卡片的做法。
-      // 卡片里**不再**放一个「查看详情」重复按钮 —— 同一个入口出现两次，读者会以为它们不一样。
+      // v1.5：行式。图标砖 + 文字列 + 悬停才出现的箭头；整行仍然只有一个入口。
       onClick: () => onOpen?.(skill.name, 'installed'),
     },
+    h('span', { className: 'st-installed-card-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'skill', size: 17 })),
+    h('div', { className: 'st-installed-card-body' },
     h('div', { className: 'st-installed-card-name' }, skill.name),
     skill.description ? h('p', { className: 'st-installed-card-desc' }, skill.description) : null,
     h('div', { className: 'st-installed-card-meta' },
@@ -5695,7 +5702,8 @@ function installStyles() {
       // 盘上那个目录里的文件。这也是同一个原则：说例外，不说默认。
       skill.provider && skill.provider !== 'filesystem'
         ? h('span', null, skill.provider)
-        : null))))
+        : null)),
+    h('span', { className: 'st-installed-card-go', 'aria-hidden': 'true' }, '›'))))
   }
 
   function Workbench(props) {
