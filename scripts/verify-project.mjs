@@ -391,6 +391,11 @@ if (!builder.shippedBundleIsFresh()) {
   ]) {
     if (pattern.test(css)) throw new Error(`§25.2 forbids ${label}`)
   }
+  // v1.5（Surface Refresh）：从这一版起，样式表末尾追加了一层**覆盖规则**（installStyles
+  // 结尾的「v1.5 Surface Refresh：覆盖层」），先把面、行、字号、圆角换成新尺度；旧规则要到
+  // PR-5 才整块删除。因此下面几条「§26 字号带 / §27 行数 / 内边距」断言当前匹配的是**旧规则**，
+  // 它们仍然成立，但不再等于界面上的有效值。删旧规则的那一个 PR 必须同步把它们重定到新取值，
+  // 并把字号收成六档白名单（10.5 / 11.5 / 12.5 / 13 / 14 / 17）。
   // §26: every type size sits in a governed band, and nothing is smaller than the
   // auxiliary floor or larger than a page title.
   const sizes = [...new Set([...css.matchAll(/font-size:([\d.]+)px/g)].map((m) => Number(m[1])))]
