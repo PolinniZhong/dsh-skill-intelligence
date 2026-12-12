@@ -418,45 +418,44 @@ if (!builder.shippedBundleIsFresh()) {
   // 顶栏连分隔线也不画了。它上面是宿主的标签条、下面是页面自己的内容，两边本来就有边界，
   // 再补一条线只是在给「这里是一块独立的板子」这件事续命。留一条反向守卫，防止它回来。
   if (/\.st-topbar\{[^}]*border-bottom/.test(css)) throw new Error('§22: the top bar must not draw its own separator')
-  // 2026-10-02（用户：「Skill 列表描述这里，最多显示 4 行。统一，最多显示 4 行……用户可以点进去
-  // 查看详情」）：两个列表的卡片描述都截到 4 行。这条守的是**两个**类 —— 只截一个的话，
-  // 同一份描述在两个页面里会有两种长度，而用户要的恰恰是统一。
-  // 截的是绘制，不是文本：DOM 里仍然是完整描述，读屏与卡片可访问名不受影响。
+  // v1.5（Surface Refresh）：列表从「卡片网格」改成「行」。
+  //
+  // 2026-10-02 那版是「两张卡片的描述都截到 4 行、元信息钉在卡片左下角」——因为网格会把同一行
+  // 的卡片拉到等高，描述只跟内容走就会在卡片底部留一块空白。v1.5 的每一行都是内容高度，
+  // 没有「可以留空的高度」了：描述改成**单行省略**（悬停可看全，详情页有完整描述），
+  // 元信息紧随其后、不再用 auto 外边距去撑。
+  //
+  // 这条仍然守**两个**类：同一份描述在两个页面里必须是同一种截断，否则又是两种长度。
   for (const cls of ['st-installed-card-desc', 'st-skill-card-desc']) {
     const rule = new RegExp(`\\.${cls}\\{[^}]*\\}`).exec(css)
     if (!rule) throw new Error(`§27: missing the ${cls} rule`)
-    if (!/-webkit-line-clamp:4/.test(rule[0])) {
-      throw new Error(`§27: ${cls} must clamp the description to 4 lines`)
+    if (!/white-space:nowrap/.test(rule[0])) {
+      throw new Error(`§27: ${cls} must stay on one line in the row layout`)
     }
-    if (!/overflow:hidden/.test(rule[0])) {
-      throw new Error(`§27: ${cls} clamps to 4 lines but does not hide the overflow`)
+    if (!/text-overflow:ellipsis/.test(rule[0]) || !/overflow:hidden/.test(rule[0])) {
+      throw new Error(`§27: ${cls} truncates but does not ellipsize/clip`)
     }
   }
-  // 2026-10-02（用户：「模型可调用这块变成固定在左下，没必要根据描述向上响应」）：两个列表卡片的
-  // 元信息行都钉在卡片左下角。网格默认把同一行的卡片拉到等高，元信息行如果只跟着描述走，
-  // 它会停在描述下面、离卡片底边还差一大截 —— 卡片看上去像没写完。
-  // 反向守卫：只靠「描述多长就离多远」正是这条要挡掉的旧行为。
-  if (!/\.st-installed-card-meta\{[^}]*margin-top:auto/.test(css)) {
-    throw new Error('§27: the installed card meta row must be pinned to the bottom of the card')
+  // 行布局里元信息是流内元素：它跟描述之间只有一个小外边距，不许再出现「钉到底部」的 auto。
+  for (const cls of ['st-installed-card-meta', 'st-skill-card-meta']) {
+    const rule = new RegExp(`\\.${cls}\\{[^}]*\\}`).exec(css)
+    if (!rule) throw new Error(`§27: missing the ${cls} rule`)
+    if (/margin-top:auto/.test(rule[0])) {
+      throw new Error(`§27: ${cls} still pins itself to the bottom; rows have no spare height`)
+    }
   }
-  if (!/\.st-skill-card-meta\{[^}]*margin-top:auto/.test(css)) {
-    throw new Error('§27: the session card meta row must be pinned to the bottom of the card')
+  // 顶栏不画分隔线之后，列表的顶部内边距就是它与顶栏之间唯一的距离。v1.5 从 10px 收到 6px，
+  // 两个一级页面必须同为 6 / 26 / 32，否则「列表离顶栏多远」会随页面变。
+  if (!/\.st-page\{[^}]*padding:6px 26px 32px/.test(css)) {
+    throw new Error('§22: the session page padding drifted from the v1.5 rhythm')
   }
-  // 正文列没有 gap 的那一张必须自带 padding-top：auto 外边距在没有多余空间时解析成 0，
-  // 只写 margin 会让元信息行贴到描述上（这条守的是那次修正本身）。
-  if (!/\.st-skill-card-meta\{[^}]*padding-top:10px/.test(css)) {
-    throw new Error('§27: the session card meta row loses its gap when the card has no spare height')
-  }
-  // 2026-10-02（用户：「下方 Skill 列表向上移，距离搜索框跟搜索顶框高度一致就可以了」）：
-  // 顶栏不画分隔线之后，列表的顶部内边距就是它与顶栏之间唯一的距离。22px 会留出一条
-  // 谁都不认领的空白带；10px 与顶栏自己的垂直节奏（48px 的条里放 30px 控件，上下各 9px）对齐。
-  if (!/\.st-installed\{[^}]*padding:10px 24px 28px/.test(css)) {
-    throw new Error('§22: the installed list must start one top-bar rhythm below the top bar, not 22px')
+  if (!/\.st-installed\{[^}]*padding:6px 26px 32px/.test(css)) {
+    throw new Error('§22: the installed page padding drifted from the v1.5 rhythm')
   }
   // 2026-10-02（用户：「本次 Skill 列表跟已安装 Skill 列表应该是平行的」）：两个一级列表
   // 共用一条顶栏，读者来回点时第一张卡片应当原地不动。两页的内边距必须**逐字相同**——
   // 一个 20/22、一个 10/24，切换页面时内容会横竖各跳一下。这条同时守住两个值。
-  if (!/\.st-page\{[^}]*padding:10px 24px 28px/.test(css)) {
+  if (!/\.st-page\{[^}]*padding:6px 26px 32px/.test(css)) {
     throw new Error('§22: both first-level lists must start at the same place — .st-page padding must match .st-installed')
   }
   // 2026-10-01：页面标题这一层被删了两次 —— 先是顶栏那块（用户指出它与正文段头重复），
@@ -1089,7 +1088,8 @@ console.log('VISUAL_TOKENS_OK')
   //     并排的两列还要**等高**：右列跟着自己的内容伸缩时，左边铺满八格、右边只写了三行，
   //     底下那块空白会被读成"这里还没画完"。所以钉住并排容器不带 align-items:start、
   //     细节卡自己撑满、内容区可伸缩（末句留在卡底）。
-  if (!client.includes('.st-fw-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:12px}')
+  // v1.5：两列之间的 12px gap 换成了 1px 分隔线（R-3「同面分节」），等高关系不变。
+  if (!/\.st-fw-pair\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.05fr\)/.test(client)
     || !client.includes('.st-fw-detail{display:flex;flex-direction:column;')
     || !client.includes('.st-fw-detail-rows{flex:1;min-height:0;margin-top:6px}')) {
     throw new Error('V1.2：结构地图与细节预览必须等高 —— 细节卡不跟着内容伸缩，多余高度留在卡内、末句落在卡底')
