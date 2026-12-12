@@ -102,7 +102,7 @@ const {
     '文件已改变': 'The file has changed', '没有找到 git work tree，无法确定仓库来源。': 'No git work tree was found, so the repository source cannot be established.',
     '这份 Skill 的定义当前读不到，所以无法抽取声明流程。': 'The definition cannot be read right now, so no declared flow could be extracted.', '本次会话没有记录到该 Skill 的成功加载。': 'This session recorded no successful load of this Skill.',
     'Skill 注册表不可用，所以缺少描述与定义状态。': 'The Skill registry is unavailable, so descriptions and definition status are missing.', '部分声明步骤因内容可疑而被省略。': 'Some declared steps were withheld by the sanitiser.',
-    '定义正文被截断，声明流程可能不完整。': 'The definition body was truncated, so the flow may be incomplete.', '资源基准路径已省略。': 'The resource base path is withheld.'
+    '定义正文被截断，声明流程可能不完整。': 'The definition body was truncated, so the flow may be incomplete.'
   }
   const ZH = Object.fromEntries(Object.keys(EN).map((key) => [key, key]))
   let translate = (key) => key
@@ -145,24 +145,11 @@ const {
   function Icon({ name, size = 16 }) {
     const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }
     const paths = {
-      receipt: [h('path', { key: 1, d: 'M6 3h12v18l-3-2-3 2-3-2-3 2Z' }), h('path', { key: 2, d: 'M9 8h6M9 12h6M9 16h3' })],
-      map: [h('circle', { key: 1, cx: 6, cy: 6, r: 2 }), h('circle', { key: 2, cx: 18, cy: 8, r: 2 }), h('circle', { key: 3, cx: 10, cy: 18, r: 2 }), h('path', { key: 4, d: 'm7.8 7 8.3.9M7 7.8l2.2 8.4M16.8 9.7l-5.5 6.7' })],
-      graph: [h('rect', { key: 1, x: 2.5, y: 9, width: 5, height: 6, rx: 1.2 }), h('rect', { key: 2, x: 9.5, y: 3, width: 5, height: 6, rx: 1.2 }), h('rect', { key: 3, x: 9.5, y: 15, width: 5, height: 6, rx: 1.2 }), h('rect', { key: 4, x: 16.5, y: 9, width: 5, height: 6, rx: 1.2 }), h('path', { key: 5, d: 'M7.5 11h2M14.5 9V6h2M14.5 15v3h2' })],
       skill: [h('path', { key: 1, d: 'M8 3h8v4a3 3 0 1 1 0 6v8H8v-4a3 3 0 1 0 0-6Z' })],
-      check: [h('path', { key: 1, d: 'm5 12 4 4L19 6' })],
-      alert: [h('path', { key: 1, d: 'M12 3 2.8 19h18.4L12 3Z' }), h('path', { key: 2, d: 'M12 9v4M12 17h.01' })],
-      link: [h('path', { key: 1, d: 'M10 13a5 5 0 0 0 7.1.1l2-2A5 5 0 0 0 12 4l-1 1' }), h('path', { key: 2, d: 'M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1-1' })],
       refresh: [h('path', { key: 1, d: 'M20 12a8 8 0 1 1-2.34-5.66' }), h('path', { key: 2, d: 'M20 4v6h-6' })],
-      trash: [h('path', { key: 1, d: 'M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13' })],
-      arrow: [h('path', { key: 1, d: 'M5 12h14M14 7l5 5-5 5' })],
       info: [h('circle', { key: 1, cx: 12, cy: 12, r: 9 }), h('path', { key: 2, d: 'M12 11v5M12 8h.01' })],
-      book: [h('path', { key: 1, d: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5Z' }), h('path', { key: 2, d: 'M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z' })],
-      copy: [h('rect', { key: 1, x: 8, y: 8, width: 11, height: 11, rx: 2 }), h('path', { key: 2, d: 'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3' })],
-      download: [h('path', { key: 1, d: 'M12 3v12M7 10l5 5 5-5' }), h('path', { key: 2, d: 'M4 19h16' })],
-      edit: [h('path', { key: 1, d: 'M12 20h9' }), h('path', { key: 2, d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z' })],
       list: [h('path', { key: 1, d: 'M9 6h11M9 12h11M9 18h11' }), h('circle', { key: 2, cx: 4, cy: 6, r: 1 }), h('circle', { key: 3, cx: 4, cy: 12, r: 1 }), h('circle', { key: 4, cx: 4, cy: 18, r: 1 })],
       search: [h('circle', { key: 1, cx: 11, cy: 11, r: 7 }), h('path', { key: 2, d: 'm20 20-4-4' })],
-      chevron: [h('path', { key: 1, d: 'm9 18 6-6-6-6' })],
     }
     return h('svg', props, ...(paths[name] || paths.info))
   }
@@ -236,7 +223,6 @@ function installStyles() {
       --st-bg:var(--dsw-alias-bg-base,#f5f7fa);
       --st-surface:var(--dsw-alias-bg-layer-1,#fff);
       --st-surface-subtle:var(--dsw-alias-bg-layer-2,#f0f3f7);
-      --st-surface-raised:var(--dsw-alias-bg-layer-3,#fff);
       --st-text:var(--dsw-alias-label-primary,#17191d);
       --st-text-secondary:var(--dsw-alias-label-secondary,#6f7682);
       --st-text-tertiary:var(--dsw-alias-label-tertiary,#9aa1ad);
@@ -268,12 +254,10 @@ function installStyles() {
       --st-selected:var(--dsw-alias-interactive-bg-hover,color-mix(in srgb,var(--st-text) 6%,var(--st-surface)));
       /* v0.5 遗留名字，暂时作为别名保留，随 Runtime 视图一起删除。 */
       --st-brand:var(--st-accent);
-      --st-brand-soft:var(--st-accent-soft);
       --st-layer:var(--st-surface);
       --st-layer-2:var(--st-surface-subtle);
       --st-muted:var(--st-text-secondary);
       --st-faint:var(--st-text-tertiary);
-      --st-error:var(--st-danger);
     }
       [data-plugin="dsh-skill-trace"].st-host{height:calc(var(--st-host-h,100%) - var(--st-host-composer-h,0px));max-height:calc(var(--st-host-h,100%) - var(--st-host-composer-h,0px))}
       [data-plugin="dsh-skill-trace"] *{box-sizing:border-box}[data-plugin="dsh-skill-trace"] button,[data-plugin="dsh-skill-trace"] input{font:inherit}
@@ -1157,6 +1141,20 @@ function installStyles() {
       [data-role="evaluation-mode-bar"] .st-eval-button[data-on="true"]{background:none;color:var(--st-text);font-weight:600}
       [data-role="evaluation-mode-bar"] .st-eval-button[data-on="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--st-accent);border-radius:2px 2px 0 0}
       .st-eval-section-title,.st-detail-card h4{font-size:13.5px;font-weight:600;color:var(--st-text)}
+      .st-seg{background:transparent;border-radius:0;padding:0;gap:18px}
+      .st-seg button{position:relative;border-radius:0;padding:0 0 8px;font-size:12.5px;color:var(--st-text-3)}
+      .st-seg button[data-active="true"]{background:transparent;color:var(--st-text);font-weight:600}
+      .st-seg button[data-active="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--st-accent);border-radius:2px 2px 0 0}
+      .st-detail-doc-head{padding:0 0 12px;border-bottom:1px solid var(--st-line);gap:14px}
+      .st-detail-doc-head h3{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0}
+      .st-clone-dialog,.st-mod-dialog,.st-diff-dialog{border:0;box-shadow:0 18px 44px color-mix(in srgb,var(--st-text) 22%,transparent)}
+      .st-clone-head,.st-mod-head,.st-diff-head{padding:20px 20px 12px;border-bottom:0}
+      .st-clone-head h2,.st-mod-head h2,.st-diff-head h2{font-size:17px;font-weight:600;letter-spacing:-.01em}
+      .st-clone-sub,.st-diff-sub{font-size:11.5px;line-height:1.6;color:var(--st-text-2)}
+      .st-clone-actions{padding:16px 0 18px;border-top:1px solid var(--st-line)}
+      .st-clone-cancel,.st-mod-cancel,.st-diff-close,.st-clone-copy{height:30px;padding:0 12px;border:1px solid var(--st-line-2);border-radius:7px;background:var(--st-surface);font-size:12px}
+      .st-translate-notice{margin:12px 0 0;padding:0 0 0 10px;border:0;border-left:2px solid var(--st-line-2);background:transparent;color:var(--st-text-3);font-size:11.5px;line-height:1.6}
+      .st-translate-error,.st-translate-saved{margin:10px 0 0;padding:0;border:0;background:transparent;font-size:11.5px}
       .st-framework-note{border-left:2px solid var(--st-line-2);border-radius:0;background:transparent;padding:0 0 0 10px;font-size:11.5px;color:var(--st-text-3);margin-top:10px}
       .st-runtime-stages{grid-template-columns:minmax(0,1fr);gap:0;margin-top:14px}
       .st-runtime-stage{border:0;border-top:1px solid var(--st-line);border-radius:0;background:transparent;padding:14px 0 0}
@@ -1369,16 +1367,10 @@ function installStyles() {
     return blocks
   }
 
-  function runSourceLabel(invocationType) {
-    if (invocationType === 'user-explicit') return '/name'
-    if (invocationType === 'model-invoked') return 'model'
-    return localized('未知来源', 'unknown source')
-  }
-
   /**
    * v0.6 §6.3「调用方式」这一个字段的**唯一**措辞来源（卡片、左栏、页头都用它）。
    *
-   * 它和 `runSourceLabel` 分开是因为两者回答的问题不同：那个问「这次加载是怎么发起的」，
+   * 它和「这次加载是怎么发起的」分开是因为两者回答的问题不同：前者问「这次加载是怎么发起的」，
    * 未知时只能说「未知来源」；这个问「这个 Skill 是怎么被调用的」，没有加载记录时正确的
    * 说法是「未使用」——把「没有记录」写成「未知」会让人以为发生过一次查不清的调用。
    */
@@ -1400,7 +1392,6 @@ function installStyles() {
     'registry-unavailable-so-descriptions-and-definition-status-are-missing': ['Skill 注册表不可用，所以缺少描述与定义状态。', 'The Skill registry is unavailable, so descriptions and definition status are missing.'],
     'flow-steps-withheld-by-sanitiser': ['部分声明步骤因内容可疑而被省略。', 'Some declared steps were withheld by the sanitiser.'],
     'definition-truncated-so-the-flow-may-be-incomplete': ['定义正文被截断，声明流程可能不完整。', 'The definition body was truncated, so the flow may be incomplete.'],
-    'resource-base-omitted': ['资源基准路径已省略。', 'The resource base path was omitted.'],
     'no-git-work-tree-found': ['没有找到 git work tree，无法确定仓库来源。', 'No git work tree was found, so the repository source cannot be established.'],
     'git-work-tree-has-no-origin-remote': ['这个 git work tree 没有 origin 远端，所以没有可打开的仓库。', 'This git work tree has no origin remote, so there is no repository to open.'],
     'no-local-directory-to-inspect': ['资源基准不是本地目录，无法向上寻找仓库。', 'The resource base is not a local directory, so no repository could be looked up.'],
