@@ -89,6 +89,7 @@ v0.6 之后的三轮改动都有一条同样的判据：**界面上说的每一�
 | 界面长什么样、组件叫什么 | `design.md` |
 | 运行时那条链的边界与证据模型 | `docs/ARCHITECTURE.md` |
 | 这一版改了什么 | `CHANGELOG.md`（顶部那段是当前版） |
+| 客户端某段注释原本为什么这么写 | `docs/CLIENT-NOTES.md`（v1.5 起，代码里只留一行摘要 + 锚点） |
 | 怎么发版、发完核对什么 | `docs/RELEASE.md` |
 | 隐私边界 | `docs/PRIVACY.md` |
 | **当前事实状态**（版本 / 测试数 / 路由数） | 本文件 §1 |
@@ -413,6 +414,7 @@ npm run verify                          # 必须 40 组 OK
 ├── docs/
 │   ├── ARCHITECTURE.md       ← 模块职责 / 宿主路由 / 证据模型 / 布局合同 / 删除记录
 │   ├── PRIVACY.md
+│   ├── CLIENT-NOTES.md       ← 客户端注释存档（v1.5 迁移的长注释，代码里的指针指到这里）
 │   ├── RELEASE.md            ← 可执行的发布清单
 │   └── archive/              ← **历史规格，只用于追溯**（不随产品演进回写）
 │       ├── requirements-v0.7-full.md        ← v0.7 及以前的全量 PRD
