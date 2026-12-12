@@ -1036,6 +1036,9 @@ function installStyles() {
       .st-skill-card:hover .st-skill-card-go,.st-skill-card:focus-visible .st-skill-card-go{opacity:1}
       .st-pill{border:0;background:transparent;padding:0;font-size:11px;color:var(--st-text-3)}
       .st-pill[data-tone="accent"]{border:0;background:transparent;color:var(--st-text-3);font-weight:400}
+      .st-skill-card-meta .st-pill + .st-pill::before{content:"·";color:var(--st-text-3);margin-right:8px}
+      .st-installed-card-meta span + span::before{content:"·";color:var(--st-text-3);margin-right:8px}
+      .st-page .st-skill-grid{max-width:980px}
 
       .st-installed-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;background:transparent}
       .st-installed-card{border:0;border-radius:10px;padding:11px 14px;background:transparent;gap:3px;transition:background-color .16s ease}
