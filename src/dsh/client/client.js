@@ -877,7 +877,6 @@ function installStyles() {
       .st-fw-pair > .st-fw-detail{border-left:1px solid var(--st-line);padding-left:24px;margin-left:24px}
       .st-fw-region-head h3,.st-framework-title-row h3{font-size:14px;font-weight:600;letter-spacing:.01em}
       .st-fw-region-head{margin-bottom:12px}
-      .st-fw-sub,.st-fw-note{font-size:11px;color:var(--st-text-3)}
       .st-fw-structure{gap:0}
       .st-fw-region-head h3{font-size:14px;font-weight:600}
       .st-fw-region-note{font-size:11px;color:var(--st-text-3)}
@@ -960,7 +959,6 @@ function installStyles() {
       [data-role="evaluation-mode-bar"] .st-eval-button{position:relative;border:0;border-radius:0;background:none;padding:0 0 9px;font-size:12.5px;color:var(--st-text-3)}
       [data-role="evaluation-mode-bar"] .st-eval-button[data-on="true"]{background:none;color:var(--st-text);font-weight:600}
       [data-role="evaluation-mode-bar"] .st-eval-button[data-on="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--st-accent);border-radius:2px 2px 0 0}
-      .st-eval-section-title,.st-detail-card h4{font-size:13.5px;font-weight:600;color:var(--st-text)}
       .st-seg{background:transparent;border-radius:0;padding:0;gap:18px}
       .st-seg button{position:relative;border-radius:0;padding:0 0 8px;font-size:12.5px;color:var(--st-text-3)}
       .st-seg button[data-active="true"]{background:transparent;color:var(--st-text);font-weight:600}
@@ -993,13 +991,12 @@ function installStyles() {
       .st-runtime-facts{font-size:11.5px;gap:4px 14px}
       .st-runtime-limitation{font-size:11px;color:var(--st-text-3)}
       .st-eval-top{padding:0}
+      .st-detail-card h4{font-size:13.5px;font-weight:600;color:var(--st-text)}
       .st-runtime,.st-steps{border:0;border-radius:0;background:transparent;padding:0}
       .st-eval-top h3,.st-evidence-heading h3,.st-validation-top h3{font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.35}
       .st-runtime h3,.st-steps h3{font-size:17px;font-weight:600;letter-spacing:-.01em}
-      .st-runtime-sub,.st-steps-sub,.st-framework-sub{font-size:11.5px;color:var(--st-text-2)}
       .st-validation{gap:0}
       .st-validation h3{font-size:17px;font-weight:600;letter-spacing:-.01em}
-      .st-validation-card,.st-validation-block{border:0;background:transparent;padding:22px 0 0;border-top:1px solid var(--st-line)}
       .st-trace-state{color:var(--st-text-2)}
 
       @media(max-width:1180px){.st-detail-body{grid-template-columns:232px minmax(0,1fr);gap:24px}}
