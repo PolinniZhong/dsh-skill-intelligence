@@ -227,6 +227,13 @@ function installStyles() {
 .st-icon-button:hover{background:var(--st-surface-subtle);color:var(--st-text)}
 .st-icon-button:disabled{background:transparent;color:var(--st-faint);cursor:default}
 .st-installed-order{margin:0 0 14px;color:var(--st-faint);font-size:11.5px;line-height:1.5}
+.st-installed-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.st-installed-head .st-installed-order{margin:0;flex:1;min-width:0}
+.st-installed-sort{display:inline-flex;gap:2px;flex:none}
+.st-installed-sort-button{height:26px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--st-text-3);font-size:11.5px;cursor:pointer}
+.st-installed-sort-button:hover{color:var(--st-text)}
+.st-installed-sort-button[aria-pressed="true"]{background:var(--st-selected);color:var(--st-text);font-weight:600}
+.st-installed-card-usage{color:var(--st-text-2)}
 .st-installed-grid{display:grid;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;background:transparent}
 .st-installed-card{display:flex;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border:0;border-radius:10px;padding:11px 14px;background:transparent;transition:background-color .16s ease;flex-direction:row;align-items:flex-start;gap:12px}
 .st-installed-card:hover{background:var(--st-surface);border-color:transparent}
@@ -4534,7 +4541,23 @@ function installStyles() {
     const known = Number.isFinite(ordering.addedAtKnown) ? ordering.addedAtKnown : 0
     const unknown = Number.isFinite(ordering.addedAtUnknown) ? ordering.addedAtUnknown : 0
     const sentences = []
-    if (known > 0) {
+    if (ordering.mode === 'recent') {
+      sentences.push(localized(
+        '按最近加载的时间倒序：最近加载过的排在最前。',
+        'Most recently loaded first.',
+      ))
+      const usageUnknown = Number.isFinite(ordering.usageUnknown) ? ordering.usageUnknown : 0
+      if (usageUnknown > 0) {
+        sentences.push(localized(
+          `另有 ${usageUnknown} 个 Skill 本机没有加载记录，排在最后（它们之间按加入本机的时间倒序）。`,
+          `${usageUnknown} more have no load record on this machine and are listed last, by add time among themselves.`,
+        ))
+      }
+      sentences.push(localized(
+        '加载次数与上次加载时间来自本机会话收据。',
+        'Load counts and last-loaded times come from this machine’s session receipts.',
+      ))
+    } else if (known > 0) {
       sentences.push(localized(
         '按加入本机的时间倒序：最近加入的排在最前。',
         'Newest first: sorted by when each Skill was added to this machine.',
@@ -4560,13 +4583,15 @@ function installStyles() {
     return h('p', { className: 'st-installed-order', 'data-role': 'installed-order' }, sentences.join(' '))
   }
 
-  function InstalledSkillsPage({ sessionId, query, reloadSignal, onMeta, onRetry, onOpen, installed: suppliedInstalled }) {
+  function InstalledSkillsPage({ sessionId, query, reloadSignal, onMeta, onRetry, onOpen, installed: suppliedInstalled, initialSort }) {
     const [state, setState] = React.useState({ loading: !suppliedInstalled, error: '', installed: suppliedInstalled ?? null })
+    // v1.6：默认仍是「按加入本机」（v0.9.2 的规则）；「按最近加载」是用户自己切的一种排法。
+    const [sort, setSort] = React.useState(initialSort === 'recent' ? 'recent' : 'added')
     React.useEffect(() => {
       if (suppliedInstalled) return undefined
       let cancelled = false
       setState((current) => ({ ...current, loading: true, error: '' }))
-      api(`/catalog?sessionId=${encodeURIComponent(sessionId)}`)
+      api(`/catalog?sessionId=${encodeURIComponent(sessionId)}${sort === 'recent' ? '&sort=recent' : ''}`)
         .then((body) => {
           if (cancelled) return
           const installed = body?.installed ?? null
@@ -4579,7 +4604,7 @@ function installStyles() {
           onMeta?.({ error: true })
         })
       return () => { cancelled = true }
-    }, [sessionId, reloadSignal, onMeta])
+    }, [sessionId, reloadSignal, onMeta, sort])
 
     const title = h('h2', { className: 'st-sr' }, localized('已安装的 Skill', 'Installed Skills'))
 
@@ -4599,11 +4624,48 @@ function installStyles() {
     const needle = String(query || '').trim()
     const visible = needle ? skills.filter((skill) => matchesInstalledQuery(skill, needle)) : skills
 
+    const ordering = state.installed?.ordering
+    // 选中态读宿主回来的 ordering.mode（不是本地那个待发请求的 sort）—— 宿主没拿到收据时会退回
+    // added 并如实体现在这里，不让界面亮着「按最近加载」却摆着按加入时间的顺序。
+    const activeSort = ordering?.mode === 'recent' ? 'recent' : 'added'
+    // 排序开关只在宿主给出了 ordering 时出现（旧宿主没有这一项，就不摆一个点了也排不了的开关）。
+    const sortControl = ordering && typeof ordering === 'object'
+      ? h('div', { className: 'st-installed-sort', role: 'group', 'aria-label': localized('已安装列表的排序方式', 'Sort order for installed Skills') },
+        h('button', {
+          type: 'button',
+          className: 'st-installed-sort-button',
+          'data-role': 'installed-sort-added',
+          'aria-pressed': activeSort === 'added',
+          onClick: () => setSort('added'),
+        }, raw(localized('按加入本机', 'By added time'))),
+        h('button', {
+          type: 'button',
+          className: 'st-installed-sort-button',
+          'data-role': 'installed-sort-recent',
+          'aria-pressed': activeSort === 'recent',
+          onClick: () => setSort('recent'),
+        }, raw(localized('按最近加载', 'By recent load'))))
+      : null
+
     return h('div', { className: 'st-installed' },
       title,
       // 「这张表按什么排的」是两件事。
-      h(InstalledOrderNote, { ordering: state.installed?.ordering, limitations: state.installed?.limitations }),
+      h('div', { className: 'st-installed-head' },
+        h(InstalledOrderNote, { ordering: state.installed?.ordering, limitations: state.installed?.limitations }),
+        sortControl),
       h(InstalledSkillGrid, { skills: visible, needle, onOpen }))
+  }
+
+  // v1.6：已安装列表卡片上那一行使用读数。措辞只说「加载」——收据证明的是 loading 事件，
+  // 证明不了 Skill 起了作用。「没有记录」也只说「本机没有加载记录」，不说「从未使用」。
+  function installedUsageText(usage) {
+    if (!usage || typeof usage !== 'object') return ''
+    const count = Number.isSafeInteger(usage.loadCount) && usage.loadCount > 0 ? usage.loadCount : 0
+    if (count === 0) return localized('本机无加载记录', 'No load record on this machine')
+    const at = formatAddedAt(usage.lastLoadedAt)
+    return at
+      ? localized(`加载 ${count} 次 · 上次 ${at}`, `Loaded ${count}× · last ${at}`)
+      : localized(`加载 ${count} 次`, `Loaded ${count}×`)
   }
 
   // 已安装列表的搜索框。2026-10-02 之前它长在正文的第一行；用户要求把它挪到（详见 docs/CLIENT-NOTES.md#visible-01）
@@ -4638,6 +4700,10 @@ function installStyles() {
     h('div', { className: 'st-installed-card-name' }, skill.name),
     skill.description ? h('p', { className: 'st-installed-card-desc' }, skill.description) : null,
     h('div', { className: 'st-installed-card-meta' },
+      // v1.6：跨会话的加载读数（本机收据汇总），来自宿主 —— 这里只念，不现算。
+      skill.usage && typeof skill.usage === 'object'
+        ? h('span', { className: 'st-installed-card-usage' }, raw(installedUsageText(skill.usage)))
+        : null,
       // 2026-10-03（用户：「模型可调用、可用 /name 调用，这两个是不是重复？」）：不是重复（详见 docs/CLIENT-NOTES.md#installedskillgrid-01）
       skill.invocation?.modelInvocable === false
         ? h('span', null, localized('不可由模型调用', 'Not model-invocable'))

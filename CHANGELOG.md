@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — 2026-12-17 · 已安装 Skill 的跨会话加载读数（v1.6，未发布）
+
+**用户原话**：「skill 洞察能否记录到 这个 skill 使用次数与上次使用时间等数据吗？因为有些 skill 我也很长时间不使用了！」
+
+**只读聚合，不新增采集**：本机 `~/.dsh/skill-trace/receipts/*.json` 早就有每个会话的 `traceEvents`（`skillName` / `status` / `resolvedAt` / `requestedAt`）。v1.6 在宿主 `/skill-trace/catalog` 里把它们按 `skillName` 汇总成 `usage: { loadCount, lastLoadedAt }`（`status === 'loaded'` 的事件才计数；时间取 `resolvedAt ?? requestedAt`），附在每个已安装 Skill 上。
+
+- **`src/core/installed-view.mjs`**：新增 `buildInstalledUsageIndex(receipts)`（纯函数、零依赖）、`INSTALLED_RECENT_ORDERING_RULE = 'recent-load-desc-then-added'` 与 `INSTALLED_SORT_MODES`；`buildInstalledView({ …, usageByName, sort })` 增加 `ordering.mode / usageKnown / usageUnknown` 与 `usage` 投影（白名单只放 `loadCount` 与 `lastLoadedAt`，不带 sessionId）。
+- **`src/dsh/host/index.js`**：`/skill-trace/catalog` 接受 `?sort=recent`，把本机收据的聚合结果传进去；聚合在内存缓存 30 秒，`syncReceipt` 每次写/删收据立刻作废（本机 260 份收据 ~117MB，整扫一次 ~0.5s，不能每个请求都扫）。
+- **客户端**：已安装列表每行元信息最前面加 `加载 N 次 · 上次 MM-DD`（`--st-text-2`）；没有记录写 `本机无加载记录`（不说「从未使用」）；排序开关「按加入本机」（默认不变）/「按最近加载」放在排序说明右侧；`InstalledOrderNote` 在 recent 模式下说明「按最近加载的时间倒序」与「来自本机会话收据」。
+- **不改默认**：默认排序仍是 v0.9.2 的「按加入本机」。`sort=recent` 时不带加载记录者排最后，彼此仍按加入时间倒序。
+- **PRD**：修订 `FR-SKL-010`（允许本机收据聚合的加载读数），`FR-SKL-011` 加一句「排序不是排行」，新增 `FR-SKL-016`（口径与字段）。
+- **守卫**：`npm run verify` 新增 `INSTALLED_USAGE_OK`（40 → 41 组）。**测试**：新增 `test/installed-usage.test.mjs` 6 项 + 渲染烟测 1 项（740 → 747 项）。
+- **数据口径**：本机 260 份收据、483 条 loaded 事件、64 个 Skill（2026-09-11 → 2026-12-17）；「没有记录」不等于「从未使用」，数据只从有收据那天起算。
+
 ## 1.4.0 — 2026-10-12 · Skill 触发评测（`FR-TRIG-*`）
 
 **这一版做一件事：把「这个 Skill 该在什么任务里被加载」变成可复测的观察。** 在既有的「Skill 评测」模块里多一个「**触发边界**」模式：用户维护一组正向（应触发）与负向（不应触发）的提示词，在真实新会话里把它们交给 Agent，再回来**记录这一次观察**。插件只看一件事 —— 目标 Skill 的加载记录出现过吗，是 `model-invoked` 还是 `user-explicit`。

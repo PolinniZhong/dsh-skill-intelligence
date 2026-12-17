@@ -2817,3 +2817,46 @@ test('the evaluation card is a ledger: four stages, three inequalities, factual 
     assert.equal(empty.filter((node) => node.props['data-role'] === 'eval-stage').length, 0, '没有 Case 就不该有证据段')
   }
 })
+
+// v1.6：已安装列表的「加载 N 次 · 上次 MM-DD」来自宿主对**本机收据**的跨会话聚合。
+// 这里守三件只有渲染出来才看得见的事：读数真的印在卡片上；没有记录时说的是「本机无加载
+// 记录」而不是「从未使用」；排序开关的存在以宿主给了 ordering 为前提，点了真的把选择交出去。
+test('v1.6 the installed list shows cross-session load readings and a recent-load sort switch', () => {
+  const client = mountChineseClient()
+  const recent = new Date(2026, 11, 16).getTime()
+  const installed = {
+    ordering: { rule: 'recent-load-desc-then-added', mode: 'recent', addedAtKnown: 1, addedAtUnknown: 1, usageKnown: 1, usageUnknown: 1 },
+    limitations: [],
+    skills: [
+      { name: 'ui-craft', description: 'x', addedAt: null, usage: { loadCount: 7, lastLoadedAt: recent } },
+      { name: 'old-tool', description: 'x', addedAt: null, usage: { loadCount: 0, lastLoadedAt: null } },
+    ],
+  }
+  const nodes = collect(client.__views.InstalledSkillsPage({
+    sessionId: 'session-render', query: '', installed, onOpen() {}, initialSort: 'recent',
+  }))
+  const readings = nodes.filter((node) => node.props.className === 'st-installed-card-usage')
+    .map((node) => String(node.children?.[0] ?? ''))
+  assert.deepEqual(readings, ['加载 7 次 · 上次 12-16', '本机无加载记录'])
+  assert.equal(readings.join(' ').includes('从未使用'), false, 'no load record is never worded as "never used"')
+
+  const orderNote = nodes.find((node) => node.props['data-role'] === 'installed-order')
+  assert.match(String(orderNote?.children?.[0] ?? ''), /按最近加载/)
+  assert.match(String(orderNote?.children?.[0] ?? ''), /本机会话收据/)
+
+  const recentButton = nodes.find((node) => node.props['data-role'] === 'installed-sort-recent')
+  const addedButton = nodes.find((node) => node.props['data-role'] === 'installed-sort-added')
+  assert.ok(recentButton && addedButton, 'both sort choices exist')
+  assert.equal(recentButton.props['aria-pressed'], true)
+  assert.equal(addedButton.props['aria-pressed'], false)
+  stateWrites.length = 0
+  addedButton.props.onClick()
+  assert.equal(stateWrites[stateWrites.length - 1], 'added', 'clicking the other sort hands the choice to state')
+
+  // 宿主给不出 ordering 时（旧宿主）不摆排序开关 —— 一个点了也排不了的按钮比没有更糟。
+  const legacy = collect(client.__views.InstalledSkillsPage({
+    sessionId: 'session-render', query: '', installed: { skills: [{ name: 'ui-craft', description: 'x' }] }, onOpen() {},
+  }))
+  assert.equal(legacy.some((node) => node.props['data-role'] === 'installed-sort-recent'), false)
+  assert.equal(legacy.some((node) => node.props.className === 'st-installed-card-usage'), false)
+})

@@ -301,9 +301,15 @@ Browser Viewport ≠ DSH Content Area ≠ Plugin Content Area
 
 - 与 6.2 共用同一个行组件，但**不装在面里**：≥860px 两列、更窄一列，行与行之间只有留白与悬停底。
 - 搜索框在顶栏（30px、控件描边），谓词仍是宿主的 `matchesInstalledQuery`，客户端不另起一套匹配。
-- 顺序说明（`InstalledOrderNote`）在列表上方一行；没有排序信息时不显示。
+- 顺序说明（`InstalledOrderNote`）在列表上方一行；没有排序信息时不显示。v1.6 起，同一行右侧
+  有 26px 的排序开关（`按加入本机` 默认 / `按最近加载`），只有宿主给了 `ordering` 才出现。
 - 行上**只说例外**：`MM-DD 加入本机`（跨年才带年份）、`复刻自 X`、`provider ≠ filesystem`、
   `modelInvocable === false`、`userInvocable === false`；默认成立的调用方式与 `filesystem` 一个字都不写。
+- **v1.6 的加载读数**：行内元信息最前面一项是 `加载 N 次 · 上次 MM-DD`（跨年带年份，只到日，
+  `--st-text-2`）；没有记录时写 `本机无加载记录` —— 不说「从未使用」。数据由宿主从本机
+  `receipts/` 的 `status === 'loaded'` 事件聚合，客户端只念、不现算。措辞只许说「加载」。
+- 排序开关与 `InstalledOrderNote` 共用一条 `.st-installed-head`（左说明、右开关，窄屏折行）。
+
 
 ### 6.4 Skill 详情
 

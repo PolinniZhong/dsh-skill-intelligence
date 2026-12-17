@@ -3026,6 +3026,64 @@ console.log('VISUAL_TOKENS_OK')
   console.log('INSTALLED_ORDERING_OK')
 }
 
+// --- v1.6「已安装列表的跨会话加载读数」-----------------------------------------------
+// 用户原话（2026-12-17）：「skill 洞察能否记录到 这个 skill 使用次数与上次使用时间等数据吗？
+// 因为有些 skill 我也很长时间不使用了！」这一组钉住四件事：
+//   1. 读数是**本机收据**里 status === 'loaded' 的事件聚合 —— 与「本次 Skill」同一把尺子；
+//   2. 客户端只念不现算，没有记录时说的是「本机无加载记录」；
+//   3. 排序的默认仍是「按加入本机」，另给一个「按最近加载」的开关（排序，不是排行）；
+//   4. 宿主接线的缓存会随收据写入而作废，不给旧答案。
+{
+  const core = await readFile(resolve(root, 'src/core/installed-view.mjs'), 'utf8')
+  const hostCode = await readFile(resolve(root, 'src/dsh/host/index.js'), 'utf8')
+  const clientCode = await readFile(resolve(root, 'src/dsh/client/client.js'), 'utf8')
+
+  if (!core.includes('export function buildInstalledUsageIndex(receipts)')) {
+    throw new Error('v1.6: installed-view must export buildInstalledUsageIndex')
+  }
+  if (!core.includes("trace?.status !== 'loaded'")) {
+    throw new Error('v1.6: usage must count loaded events only — requested/unresolved are not loads')
+  }
+  if (!core.includes('trace?.resolvedAt ?? trace?.requestedAt')) {
+    throw new Error('v1.6: last-loaded time must use the same timestamp rule as runCount')
+  }
+  const usageBlock = core.slice(
+    core.indexOf('export function buildInstalledUsageIndex'),
+    core.indexOf('export function projectInstalledSkill'),
+  )
+  if (usageBlock.includes('sessionId')) {
+    throw new Error('v1.6: the usage index must not carry session ids into the projection')
+  }
+  if (!core.includes("INSTALLED_RECENT_ORDERING_RULE = 'recent-load-desc-then-added'")) {
+    throw new Error('v1.6: recent-load ordering needs its own rule name')
+  }
+  if (!core.includes('function compareRecentlyLoadedSkills(')) {
+    throw new Error('v1.6: recent-load order must be computed in core, not in the client')
+  }
+  if (!hostCode.includes('buildInstalledUsageIndex(listed.receipts).byName')) {
+    throw new Error('v1.6: /catalog must aggregate the local receipt store into usage')
+  }
+  if (!hostCode.includes("url.searchParams.get('sort') === 'recent'")) {
+    throw new Error('v1.6: /catalog must accept ?sort=recent')
+  }
+  if (!hostCode.includes('installedUsageCache = null')) {
+    throw new Error('v1.6: the usage cache must be invalidated when a receipt is written')
+  }
+  if (!clientCode.includes('st-installed-card-usage') || !clientCode.includes('installedUsageText')) {
+    throw new Error('v1.6: the installed card must render the host-provided usage reading')
+  }
+  if (!clientCode.includes('本机无加载记录')) {
+    throw new Error('v1.6: a zero record must be worded 本机无加载记录, not as never used')
+  }
+  if (!clientCode.includes("'data-role': 'installed-sort-recent'")) {
+    throw new Error('v1.6: the recent-load sort switch must exist')
+  }
+  if (!clientCode.includes('initialSort === \'recent\'')) {
+    throw new Error('v1.6: the sort state must default to added (default behavior unchanged)')
+  }
+  console.log('INSTALLED_USAGE_OK')
+}
+
 // --- v1.3「Agent-native Skill Review」：把「只读审计」做成模型能正式调用的工具 -------------
 // 用户的原话（2026-10-07）：「Agent 偶然用 bash + curl 打 localhost」不该是能力的样子。
 // 这一组守四条底线，每条都对应一个具体的坏结局：

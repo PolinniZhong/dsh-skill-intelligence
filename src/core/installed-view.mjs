@@ -33,12 +33,58 @@ const LINEAGE_UNAVAILABLE_LIMITATION = 'lineage-unavailable'
 /** 排序规则的名字。客户端用它写「按什么排的」，守卫钉住它，文档抄它。 */
 export const INSTALLED_ORDERING_RULE = 'added-desc-then-name'
 
+/** v1.6：按「最近一次加载」倒序（没有加载记录的排在最后）。 */
+export const INSTALLED_RECENT_ORDERING_RULE = 'recent-load-desc-then-added'
+
+/** v1.6：两种排序模式。`added` 是 v0.9.2 起的默认；`recent` 是用户可切换的那一种。 */
+export const INSTALLED_SORT_MODES = ['added', 'recent']
+
 function safeText(value) {
   return typeof value === 'string' ? value : ''
 }
 
 function safeAddedAt(value) {
   return Number.isFinite(value) && value > 0 ? value : null
+}
+
+function safeTimestamp(value) {
+  return Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+/**
+ * v1.6「这个 Skill 在本机加载过几次、上次是什么时候」。
+ *
+ * 数据来自**本机收据**（每个会话一份，`traceEvents[].status === 'loaded'` 的条目），
+ * 与「本次 Skill」的 runCount 是同一把尺子 —— 只认真正观测到的加载事件。
+ * - `loadCount`：所有会话里 status === 'loaded' 的事件数（同一会话多次加载算多次）；
+ * - `lastLoadedAt`：这些事件里 resolvedAt（缺失时 requestedAt）的最大值；读不到就是 null。
+ * **不是**「用过多少次/用得多好」—— 收据证明不了 Skill 起了作用。
+ */
+export function buildInstalledUsageIndex(receipts) {
+  const byName = Object.create(null)
+  let receiptCount = 0
+  let firstLoadedAt = null
+  let lastLoadedAt = null
+  for (const receipt of Array.isArray(receipts) ? receipts : []) {
+    if (!receipt || typeof receipt !== 'object') continue
+    receiptCount += 1
+    const traces = Array.isArray(receipt.traceEvents) ? receipt.traceEvents : []
+    for (const trace of traces) {
+      if (trace?.status !== 'loaded') continue
+      const name = safeText(trace?.skillName).trim()
+      if (!name) continue
+      const at = safeTimestamp(trace?.resolvedAt ?? trace?.requestedAt)
+      const entry = byName[name] ?? { loadCount: 0, lastLoadedAt: null }
+      entry.loadCount += 1
+      if (at !== null && (entry.lastLoadedAt === null || at > entry.lastLoadedAt)) entry.lastLoadedAt = at
+      byName[name] = entry
+      if (at !== null) {
+        if (firstLoadedAt === null || at < firstLoadedAt) firstLoadedAt = at
+        if (lastLoadedAt === null || at > lastLoadedAt) lastLoadedAt = at
+      }
+    }
+  }
+  return { byName, receiptCount, firstLoadedAt, lastLoadedAt }
 }
 
 function safeLineageSourceName(value) {
@@ -72,6 +118,16 @@ export function projectInstalledSkill(summary, extras = {}) {
     lineage: sourceSkillName
       ? { sourceSkillName, createdAt: safeAddedAt(lineage?.createdAt) }
       : null,
+    // v1.6：本机收据里的加载记录（只在调用方真的给了这一项时才出现 —— 老调用方/老测试的
+    // 投影对象不变）。没有记录时也是 { loadCount: 0, lastLoadedAt: null }，不是 undefined。
+    ...(Object.prototype.hasOwnProperty.call(extras ?? {}, 'usage') && extras.usage !== undefined
+      ? {
+        usage: {
+          loadCount: Number.isSafeInteger(extras?.usage?.loadCount) && extras.usage.loadCount > 0 ? extras.usage.loadCount : 0,
+          lastLoadedAt: safeTimestamp(extras?.usage?.lastLoadedAt),
+        },
+      }
+      : {}),
   }
 }
 
@@ -99,12 +155,32 @@ function compareInstalledSkills(left, right) {
   return left.name < right.name ? -1 : left.name > right.name ? 1 : 0
 }
 
+/**
+ * v1.6「按最近加载」：最近加载过的排在最前；没有加载记录的排最后，它们之间仍按加入时间倒序
+ * （与默认排序同一条比较函数），保证同一份输入永远给出同一个顺序。
+ */
+function compareRecentlyLoadedSkills(left, right) {
+  const leftAt = left.usage?.lastLoadedAt ?? null
+  const rightAt = right.usage?.lastLoadedAt ?? null
+  if (leftAt !== null && rightAt !== null && leftAt !== rightAt) return rightAt - leftAt
+  if (leftAt !== null && rightAt === null) return -1
+  if (leftAt === null && rightAt !== null) return 1
+  return compareInstalledSkills(left, right)
+}
+
 export function buildInstalledView({
   catalogSnapshot,
   query = '',
   addedAtByName = null,
   lineageByName = null,
+  usageByName = null,
+  sort = 'added',
 } = {}) {
+  const usageProvided = Boolean(usageByName) && typeof usageByName === 'object'
+  const usageOf = (name) => (
+    usageProvided && Object.prototype.hasOwnProperty.call(usageByName, name) ? usageByName[name] : null
+  )
+  const sortMode = sort === 'recent' && usageProvided ? 'recent' : 'added'
   const hasSnapshot = Boolean(catalogSnapshot) && typeof catalogSnapshot === 'object'
   const snapshot = hasSnapshot ? catalogSnapshot : {}
   const addedAtOf = (name) => safeAddedAt(addedAtByName?.[name])
@@ -119,12 +195,14 @@ export function buildInstalledView({
     const key = name.toLowerCase()
     // 名称唯一：同一个 Skill 从两层被发现时只出现一次。
     if (seen.has(key)) continue
-    const skill = projectInstalledSkill(raw, { addedAt: addedAtOf(name), lineage: lineageOf(name) })
+    const extras = { addedAt: addedAtOf(name), lineage: lineageOf(name) }
+    if (usageProvided) extras.usage = usageOf(name)
+    const skill = projectInstalledSkill(raw, extras)
     if (!skill) continue
     seen.add(key)
     skills.push(skill)
   }
-  skills.sort(compareInstalledSkills)
+  skills.sort(sortMode === 'recent' ? compareRecentlyLoadedSkills : compareInstalledSkills)
   const matched = skills.filter((skill) => matchesInstalledQuery(skill, query))
   const complete = snapshot.complete === true
   const addedAtKnown = skills.filter((skill) => skill.addedAt !== null).length
@@ -133,6 +211,17 @@ export function buildInstalledView({
   if (skills.length > 0 && addedAtKnown === 0) limitations.push(ADDED_AT_UNAVAILABLE_LIMITATION)
   else if (addedAtKnown < skills.length) limitations.push(ADDED_AT_PARTIAL_LIMITATION)
   if (!(lineageByName && typeof lineageByName === 'object')) limitations.push(LINEAGE_UNAVAILABLE_LIMITATION)
+  const ordering = {
+    rule: sortMode === 'recent' ? INSTALLED_RECENT_ORDERING_RULE : INSTALLED_ORDERING_RULE,
+    mode: sortMode,
+    addedAtKnown,
+    addedAtUnknown: skills.length - addedAtKnown,
+  }
+  if (usageProvided) {
+    const usageKnown = skills.filter((skill) => skill.usage && skill.usage.loadCount > 0).length
+    ordering.usageKnown = usageKnown
+    ordering.usageUnknown = skills.length - usageKnown
+  }
   return {
     schemaVersion: 1,
     scope: 'installed-skills',
@@ -144,7 +233,7 @@ export function buildInstalledView({
     // 排序规则与两个计数：客户端据此写「按加入本机的时间倒序」，并如实说出有多少个排不出来。
     // 计数说的是**整个目录**，不是这次搜索结果 —— 换一个搜索词不该改变「这台机器上有几个
     // Skill 说得出来加入时间」这个事实。
-    ordering: { rule: INSTALLED_ORDERING_RULE, addedAtKnown, addedAtUnknown: skills.length - addedAtKnown },
+    ordering,
     skills: matched,
     limitations,
   }

@@ -230,7 +230,7 @@ The key is `skillName` + `sourceSha256` + `targetLanguage` and **does not includ
 
 ## Installed Skill view
 
-`GET /skill-trace/catalog` resolves the registry for the session, calls the existing `buildCatalogSnapshot(registry, cwd, liveAgent)`, and projects it through `buildInstalledView({catalogSnapshot, query, addedAtByName, lineageByName})` from `src/core/installed-view.mjs`. The last two arguments are the v0.9.2 read-only lookups, and both are optional: `addedAtByName` answers when each Skill's directory arrived on this machine, `lineageByName` answers which name was cloned from which (see §V0.9.2):
+`GET /skill-trace/catalog` resolves the registry for the session, calls the existing `buildCatalogSnapshot(registry, cwd, liveAgent)`, and projects it through `buildInstalledView({catalogSnapshot, query, addedAtByName, lineageByName, usageByName, sort})` from `src/core/installed-view.mjs`. `addedAtByName` / `lineageByName` are the v0.9.2 read-only lookups. From v1.6, `usageByName` is a read-only aggregate over this machine's receipts (`status === 'loaded'` → `{loadCount, lastLoadedAt}`, no sessionId), and `sort: 'recent'` orders by `lastLoadedAt` desc with never-loaded Skills last (by add time). The default sort remains `added-desc-then-name`.
 
 ```
 {schemaVersion:1, scope:'installed-skills', query,
@@ -264,7 +264,7 @@ It is named `/installed` rather than the SDD §16 name `/catalog` because the ol
 | `src/core/skill-definition.mjs` | One live read-only view of a definition, with `currentInstructionSha256`; the body is never persisted |
 | `src/core/definition-outline.mjs` | Markdown outline plus declared-step anchors; pure, and does not interpret the Skill |
 | `src/core/repository-resolver.mjs` | Resolves the repository a definition points at; never derives it from Skill identity, because DSH has no repository field |
-| `src/core/installed-view.mjs` | Projects the catalog snapshot into the installed-skills view; from v0.9.2 it also sorts by arrival time (`INSTALLED_ORDERING_RULE = 'added-desc-then-name'`, unknowns last by name) and reports `ordering` over the whole catalog; it never reads the receipt and imports nothing, because the client requires it |
+| `src/core/installed-view.mjs` | Projects the catalog snapshot into the installed-skills view; from v0.9.2 it also sorts by arrival time (`INSTALLED_ORDERING_RULE = 'added-desc-then-name'`, unknowns last by name) and reports `ordering` over the whole catalog; v1.6 adds `buildInstalledUsageIndex(receipts)` and a `recent` sort mode (`INSTALLED_RECENT_ORDERING_RULE`) plus `usage: {loadCount, lastLoadedAt}` on each Skill. The core module still imports nothing (the client requires it); the host is the only caller that reads receipts |
 | `src/core/skill-translation.mjs` | Pure translation policy: protected-span masking, blank-line chunking, the per-segment prompt, `checkChunk` (structure **and** "did a translation actually happen"), `alignHeadingLevels` (repair a level the model "helpfully" changed), `splitChunkSource` (cut a failing segment in half instead of losing it whole), and violation inspection; the model call itself is injected as `ask` |
 | `src/core/translation-cache.mjs` | Where a finished translation lives: an in-process `Map`, keyed by `sessionId` + skill + `sourceSha256`, capped at 8 entries, LRU. No storage, no filesystem, no IPC — the plugin unloading is what clears it |
 | `src/core/installed-view.mjs` | The installed-catalog search predicate, shared by the host and the client so "found it" cannot depend on which end answered |

@@ -55,7 +55,7 @@ test('the most recently added Skill comes first, and the ones with no add time c
   })
   // 有时间的按时间倒序在前；没有时间的（loreflow-copilot）按名称排在最后。
   assert.deepEqual(view.skills.map((skill) => skill.name), ['ui-craft', 'a-skill', 'loreflow-copilot'])
-  assert.deepEqual(view.ordering, { rule: INSTALLED_ORDERING_RULE, addedAtKnown: 2, addedAtUnknown: 1 })
+  assert.deepEqual(view.ordering, { rule: INSTALLED_ORDERING_RULE, mode: 'added', addedAtKnown: 2, addedAtUnknown: 1 })
   assert.equal(view.limitations.includes('added-at-partial'), true)
 })
 
@@ -65,7 +65,7 @@ test('with no readable add time the list falls back to name order and says why',
     lineageByName: {},
   })
   assert.deepEqual(view.skills.map((skill) => skill.name), ['a-skill', 'loreflow-copilot', 'ui-craft'])
-  assert.deepEqual(view.ordering, { rule: INSTALLED_ORDERING_RULE, addedAtKnown: 0, addedAtUnknown: 3 })
+  assert.deepEqual(view.ordering, { rule: INSTALLED_ORDERING_RULE, mode: 'added', addedAtKnown: 0, addedAtUnknown: 3 })
   assert.deepEqual(view.limitations, ['added-at-unavailable'])
 })
 

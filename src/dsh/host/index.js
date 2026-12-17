@@ -15,7 +15,7 @@ import {
 } from '../../core/trace-reducer.mjs'
 import { readSessionEvents } from '../../core/session-log.mjs'
 import { buildCatalogSnapshot, buildSourceSnapshots, safeSkillName } from '../../core/source-snapshot.mjs'
-import { buildInstalledView } from '../../core/installed-view.mjs'
+import { buildInstalledUsageIndex, buildInstalledView } from '../../core/installed-view.mjs'
 import { buildSkillDefinitionView, compareDefinitionToRun, DEFINITION_CONTENT_BYTES } from '../../core/skill-definition.mjs'
 import {
   buildChunkMessages,
@@ -522,6 +522,27 @@ export function apply(ctx, config = {}) {
         return map
       } catch (error) {
         console.error('[dsh-skill-trace] lineage read failed', error)
+        return null
+      }
+    }
+    // v1.6：本机收据的跨会话使用聚合（已安装列表的「加载 N 次 · 上次 MM-DD」）。
+    // 读全部收据（本机实测 260 份 / 117MB 要 ~0.5s）不能每次 /catalog 都做 —— 在内存里缓存
+    // 30 秒；本宿主写/删收据时立刻作废（syncReceipt）。TTL 兜住别的进程写入的情况。
+    let installedUsageCache = null
+    let installedUsageCacheAt = 0
+    const INSTALLED_USAGE_TTL_MS = 30_000
+    async function installedUsageByName() {
+      const now = Date.now()
+      if (installedUsageCache !== null && now - installedUsageCacheAt < INSTALLED_USAGE_TTL_MS) {
+        return installedUsageCache
+      }
+      try {
+        const listed = await store.list()
+        installedUsageCache = buildInstalledUsageIndex(listed.receipts).byName
+        installedUsageCacheAt = now
+        return installedUsageCache
+      } catch (error) {
+        console.error('[dsh-skill-trace] installed usage aggregate failed', error)
         return null
       }
     }
@@ -1721,6 +1742,8 @@ export function apply(ctx, config = {}) {
     async function syncReceipt(receipt) {
       if (shouldPersistReceipt(receipt)) await store.write(receipt)
       else await store.delete(receipt.sessionId)
+      // v1.6：收据变了，跨会话使用聚合的缓存立刻作废（下一次 /catalog 重新算）。
+      installedUsageCache = null
       return receipt
     }
 
@@ -1951,6 +1974,10 @@ export function apply(ctx, config = {}) {
             // 都不在目录快照里（快照里每个 Skill 只有名字、描述、provider、指纹与调用方式），
             // 只有宿主读得到 —— 目录 birthtime 来自文件系统，血缘来自 v0.8 的血缘库。
             // 两处读盘都不抛错：读不到就是「说不出来」，由 core 记成 limitations。
+            // v1.6：跨会话的使用读数与「按最近加载」排序。收据读不到时 usageByName 为 null，
+            // 列表照常给（只是没有使用读数），排序退回「按加入本机」——绝不编一个 0。
+            const usageByName = await installedUsageByName()
+            const sortMode = url.searchParams.get('sort') === 'recent' ? 'recent' : 'added'
             const installed = buildInstalledView({
               catalogSnapshot,
               query,
@@ -1959,6 +1986,8 @@ export function apply(ctx, config = {}) {
                 roots: await skillRootCandidates({ cwd }),
               }),
               lineageByName: await lineageByTargetName(),
+              usageByName,
+              sort: usageByName ? sortMode : 'added',
             })
             sendJson(res, 200, {
               ok: true,
