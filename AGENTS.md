@@ -3,8 +3,8 @@
 > 本文件是 Agent 进入本项目的**第一读物**：只说「怎么在这个项目里干活」和「哪些不能动」。
 > 产品需求 `spec/PRD.md` · 技术设计 `spec/SDD.md` · 视觉与组件规格 `design.md`
 > · 实现细节 `docs/ARCHITECTURE.md` · 发布步骤 `docs/RELEASE.md` · 历史规格 `docs/archive/`
-> **最后更新：2026-10-12**。日期一律用**该改动真实落地那天**（git 提交日 / 实测会话日），见 §5；知识库治理：根目录只留入口，`spec/` 收拢当前版 PRD 与 SDD，§1 的数字与它同步（发版后改哪八处见 §9.1）。
-> **版本沿革**：当前公开版 `1.4.0`（V1.4「Skill Trigger Evaluation」，2026-10-12 发布）。**逐版做了什么见 `CHANGELOG.md`（顶部即当前版），发布实录见 `docs/RELEASE.md` §6.0.x —— 本文件不再复述**（`AGENTS.md` 有字节预算：生效上限 65536 B，历史叙述一律外置）。
+> **最后更新：2026-12-18**。日期一律用**该改动真实落地那天**（git 提交日 / 实测会话日），见 §5；知识库治理：根目录只留入口，`spec/` 收拢当前版 PRD 与 SDD，§1 的数字与它同步（发版后改哪八处见 §9.1）。
+> **版本沿革**：当前公开版 `1.6.0`（V1.5「Surface Refresh」+ V1.6「已安装列表的跨会话加载读数」，2026-12-18 发布）。**逐版做了什么见 `CHANGELOG.md`（顶部即当前版），发布实录见 `docs/RELEASE.md` §6.0.x —— 本文件不再复述**（`AGENTS.md` 有字节预算：生效上限 65536 B，历史叙述一律外置）。
 >
 > **命名分三层。** ① **产品品牌**：DSH Skill 智能实验室（英文 DSH Skill Intelligence）—— README 首屏、
 > 仓库描述、文档抬头用这一层；② **DSH 会话里的短显示名**：**Skill 洞察**（英文 **Skill Insight**）——
@@ -26,22 +26,22 @@
 
 ## 1. 当前状态
 
-> **未发布工作树（2026-12-17，分支 `feat/v1.5-surface-refresh`）**：客户端 **5028 行** · `dist/client.js` **313823 字节**（source hash `897c885683949b96`） · `npm test` **747 项** · `npm run verify` **41 组**（新增 `INSTALLED_USAGE_OK`）。含 V1.5 界面重做（`design.md` v3.0/v5.0）与 V1.6 已安装列表加载读数（`FR-SKL-016`）。下表仍是 `1.4.0` 发布口径。
+> **2026-12-18 已发布 `1.6.0`**（V1.5「Surface Refresh」+ V1.6「已安装列表的跨会话加载读数」）：客户端 **5028 行** · `dist/client.js` **313823 字节**（source hash `897c885683949b96`） · `npm test` **747 项** · `npm run verify` **41 组**（新增 `INSTALLED_USAGE_OK`）。下表已按发布口径同步；逐条见 `CHANGELOG.md` 的 `## 1.6.0`。
 
 | 项目项 | 当前值 |
 |---|---|
-| 插件包版本 | **`1.4.0`（`package.json`，**2026-10-12 已发布**：GitHub Release 与 npm 是同一份构建，tag `v1.4.0`，npm 的 `beta` 与 `latest` 都指向它；V1.4「Skill Trigger Evaluation」）**；上一版 **`1.3.0`（`package.json`，**2026-10-11 已发布**：GitHub Release 与 npm 是同一份构建，tag `v1.3.0`，npm 的 `beta` 与 `latest` 都指向它，`README.md` 的安装示例已锚 `v1.3.0`；V1.3「Agent-native Skill Review」）**；上一版 **`1.2.0`**（tag `v1.2.0` · 2026-10-07 · **GitHub Release 与 npm 都已发布**）；再上一版 **`1.1.0`**（tag `v1.1.0` · 2026-10-06 · **GitHub Release 与 npm 都已发布**，实测值见 `docs/RELEASE.md` §6.0.3）；上一版 **`1.0.0`**（tag `v1.0.0` · 2026-10-05 · **GitHub Release 与 npm 都已发布**，发布提交 / 注释对象 / npm `gitHead` 的实测值见 `docs/RELEASE.md` §6.0.4）；上一版 `0.10.0`（V0.10.0「Skill 实例验收」），再上一版 `0.9.2`（发布提交 `1811d98`，注释对象 `b5f1e0c`，见 `docs/RELEASE.md` §6.0.6），再上一版 `0.8.0`（发布提交 `9a61387`，注释对象 `783c4b2`，见 §6.0.7），再上一版 `0.7.1`（发布提交 `74a161d`），再上一版 `0.7.0`（发布提交 `5fac5d9`）。**`1.2.0` = V1.2「Skill 证据模型（Skill Evidence Model）+ Skill 框架重构」一版**（`FR-EVIDENCE-*`；第一件事不新增路由 / 页面 / 落盘 / 依赖，**同一版的第四件事（桌面端导出）当天加过第 14 条路由 `POST /skill-trace/evidence-export` 与 `src/storage/evidence-export-writer.mjs`，随后整条撤回**；客户端 `require` 九支 → 十支；同一版里还把详情页「Skill 框架」这一维重组成「蓝图 / 结构地图 / 细节预览 + 声明流程 + 渐进披露」五块，**只动客户端**，核心层一字未改），逐条登记在 `CHANGELOG.md` 的 `## 1.2.0`（含 `### D. 框架重构`）；**`1.1.0` = V1.1「详情级导航 + Agent Skills 开放标准」一版**（不新增路由、不新增页面、不新增落盘），逐条登记在 `CHANGELOG.md` 的 `## 1.1.0`；`1.0.0` = V1.0「Skill 评测」一版（新增第 13 条路由、一张详情页卡、一处本机落盘），见 `## 1.0.0`；`0.10.0` = V0.10.0「Skill 实例验收」（不新增路由 / 页面、不调模型、不落盘），见 `## 0.10.0`；`1.2.0` 这一轮的八处状态文字已按 §9.1 同步为**发布口径**（`package.json` 写死 `1.2.0`、`README.md` 的版本声明与两条安装示例锚点都已改成 `1.2.0`）。上一轮（`1.1.0`）八处状态文字已按 §9.1 同步为发布口径（`package.json`、本 §1、`README.md` 的版本声明与安装示例锚点；`spec/PRD.md` 头部、`spec/SDD.md` §0.1 的 `D15`、`docs/ARCHITECTURE.md` 的 `## V1.1` 段与 `design.md` 的实现入口行都已去掉「工作树」括注）；`docs/RELEASE.md` 与 §9.1 第 8 条按惯例在发版成功后才回填（§6.0 记录本次实测结果） |
+| 插件包版本 | **`1.6.0`（`package.json`，**2026-12-18 已发布**：GitHub Release 与 npm 是同一份构建，tag `v1.6.0`，npm 的 `beta` 与 `latest` 都指向它；V1.5「Surface Refresh」+ V1.6「已安装列表的跨会话加载读数」）**；上一版 **`1.4.0`（`package.json`，**2026-10-12 已发布**：GitHub Release 与 npm 是同一份构建，tag `v1.4.0`，npm 的 `beta` 与 `latest` 都指向它；V1.4「Skill Trigger Evaluation」）**；再上一版 **`1.3.0`（`package.json`，**2026-10-11 已发布**：GitHub Release 与 npm 是同一份构建，tag `v1.3.0`，npm 的 `beta` 与 `latest` 都指向它，`README.md` 的安装示例已锚 `v1.3.0`；V1.3「Agent-native Skill Review」）**；上一版 **`1.2.0`**（tag `v1.2.0` · 2026-10-07 · **GitHub Release 与 npm 都已发布**）；再上一版 **`1.1.0`**（tag `v1.1.0` · 2026-10-06 · **GitHub Release 与 npm 都已发布**，实测值见 `docs/RELEASE.md` §6.0.3）；上一版 **`1.0.0`**（tag `v1.0.0` · 2026-10-05 · **GitHub Release 与 npm 都已发布**，发布提交 / 注释对象 / npm `gitHead` 的实测值见 `docs/RELEASE.md` §6.0.4）；上一版 `0.10.0`（V0.10.0「Skill 实例验收」），再上一版 `0.9.2`（发布提交 `1811d98`，注释对象 `b5f1e0c`，见 `docs/RELEASE.md` §6.0.6），再上一版 `0.8.0`（发布提交 `9a61387`，注释对象 `783c4b2`，见 §6.0.7），再上一版 `0.7.1`（发布提交 `74a161d`），再上一版 `0.7.0`（发布提交 `5fac5d9`）。**`1.2.0` = V1.2「Skill 证据模型（Skill Evidence Model）+ Skill 框架重构」一版**（`FR-EVIDENCE-*`；第一件事不新增路由 / 页面 / 落盘 / 依赖，**同一版的第四件事（桌面端导出）当天加过第 14 条路由 `POST /skill-trace/evidence-export` 与 `src/storage/evidence-export-writer.mjs`，随后整条撤回**；客户端 `require` 九支 → 十支；同一版里还把详情页「Skill 框架」这一维重组成「蓝图 / 结构地图 / 细节预览 + 声明流程 + 渐进披露」五块，**只动客户端**，核心层一字未改），逐条登记在 `CHANGELOG.md` 的 `## 1.2.0`（含 `### D. 框架重构`）；**`1.1.0` = V1.1「详情级导航 + Agent Skills 开放标准」一版**（不新增路由、不新增页面、不新增落盘），逐条登记在 `CHANGELOG.md` 的 `## 1.1.0`；`1.0.0` = V1.0「Skill 评测」一版（新增第 13 条路由、一张详情页卡、一处本机落盘），见 `## 1.0.0`；`0.10.0` = V0.10.0「Skill 实例验收」（不新增路由 / 页面、不调模型、不落盘），见 `## 0.10.0`；`1.2.0` 这一轮的八处状态文字已按 §9.1 同步为**发布口径**（`package.json` 写死 `1.2.0`、`README.md` 的版本声明与两条安装示例锚点都已改成 `1.2.0`）。上一轮（`1.1.0`）八处状态文字已按 §9.1 同步为发布口径（`package.json`、本 §1、`README.md` 的版本声明与安装示例锚点；`spec/PRD.md` 头部、`spec/SDD.md` §0.1 的 `D15`、`docs/ARCHITECTURE.md` 的 `## V1.1` 段与 `design.md` 的实现入口行都已去掉「工作树」括注）；`docs/RELEASE.md` 与 §9.1 第 8 条按惯例在发版成功后才回填（§6.0 记录本次实测结果） |
 | 上游仓库 | `https://github.com/PolinniZhong/dsh-skill-intelligence`（分支 `main`；2026-10-02 由 `dsh-skill-trace` 改名，旧地址自动重定向） |
-| npm | **`beta` 与 `latest` 都指向 `1.4.0`**（发布后核对见 `docs/RELEASE.md` §6.0）。npm 包名仍是 `dsh-skill-trace`（品牌迁移不改包名）。`0.5.0` 与 `0.6.0` **只在 GitHub**，因此 npm 的版本号是从 `0.4.0-beta.66` 直接跳到 `0.6.1`，再到 `0.7.0`、`0.7.1`、`0.8.0`、`0.9.2`、`0.10.0`、`1.0.0`、`1.1.0`、`1.2.0`、`1.3.0`、`1.4.0` |
-| 测试 | **740 项全绿**（**`1.4.0` 发布口径**；`npm test`，`pretest` 会先重建 `dist/client.js`）；`1.3.0` 是 690 项，`1.2.0` 发布口径是 662 项，`1.1.0` 是 643 项，`1.0.0` 是 636 项，`0.10.0` 是 590 项，`0.9.2` 是 561 项，`0.8.0` 是 474 项 |
-| 静态守卫 | **40 组**（`npm run verify`；第 40 组 `SKILL_TRIGGER_EVALUATION_OK` 是 V1.4 新增的：钉住触发评测纯函数层的确定性与零依赖、读取层的覆盖读数、落盘闭集拒收，以及两条反向缝 —— 宿主不许读 `payload.observation`、客户端不许提交 `observation:`）。**组的增删逐版见 `scripts/verify-project.mjs` 与 `CHANGELOG.md`**，本表只留当前组数 |
-| 客户端 | **`src/dsh/client/client.js` 5906 行**（+506，V1.4 的触发边界模式与模式条）· bundle `dist/client.js` **325620 字节**（source hash `c272c34814bced72`）· `src/core/` **35 个模块 14634 行** · `src/storage/` **8 个 1704 行** · 客户端 `require` **11 支**。逐版增量与历史口径见 `CHANGELOG.md` |
-| 各版内容 | **不在本表复述**：逐条见 `CHANGELOG.md` 的对应小节（`## 1.4.0` / `## 1.3.0` … / `## 0.10.0`），发布实录见 `docs/RELEASE.md` §6.0.x。**本表只保留当前事实。**
-| 宿主机面 | **13 条路由**，`src/dsh/host/index.js` **2135 行**（V1.4 新增五个 `trigger-*` 动作、**路由一字未增**（全部挂在既有的第 13 条 `POST /skill-trace/evaluation` 上）；`1.3.0` 口径是 2002 行，由 V1.3 新增只读工具 `skill_review` 的 `ctx.inject(['tools'], …)` 注册、并为每个 agent 装一条 `context:skill-review` 系统提示节，与路由可用性解耦，**路由一字未增**；`1.2.0` 口径是 1844 行。第 13 条是 V1.0 的 `POST /skill-trace/evaluation`，第 12 条是 v0.9.1 的 `POST /skill-trace/modify`；`0.10.0` 口径是 12 条 / 1625 行，`0.8.0` 口径是 11 条 / 1292 行）。全部由守卫按字面钉住（`docs/ARCHITECTURE.md` §Host surface） |
+| npm | **`beta` 与 `latest` 都指向 `1.6.0`**（发布后核对见 `docs/RELEASE.md` §6.0）。npm 包名仍是 `dsh-skill-trace`（品牌迁移不改包名）。`0.5.0` 与 `0.6.0` **只在 GitHub**，因此 npm 的版本号是从 `0.4.0-beta.66` 直接跳到 `0.6.1`，再到 `0.7.0`、`0.7.1`、`0.8.0`、`0.9.2`、`0.10.0`、`1.0.0`、`1.1.0`、`1.2.0`、`1.3.0`、`1.4.0`、`1.6.0` |
+| 测试 | **747 项全绿**（**`1.6.0` 发布口径**；`npm test`，`pretest` 会先重建 `dist/client.js`）；`1.4.0` 是 740 项，`1.3.0` 是 690 项，`1.2.0` 发布口径是 662 项，`1.1.0` 是 643 项，`1.0.0` 是 636 项，`0.10.0` 是 590 项，`0.9.2` 是 561 项，`0.8.0` 是 474 项 |
+| 静态守卫 | **41 组**（`npm run verify`；第 41 组 `INSTALLED_USAGE_OK` 是 V1.6 新增的（usage 投影只数 loaded 事件、`?sort=recent` 在 core、缓存随 `syncReceipt` 作废）；第 40 组 `SKILL_TRIGGER_EVALUATION_OK` 是 V1.4 新增的：钉住触发评测纯函数层的确定性与零依赖、读取层的覆盖读数、落盘闭集拒收，以及两条反向缝 —— 宿主不许读 `payload.observation`、客户端不许提交 `observation:`）。**组的增删逐版见 `scripts/verify-project.mjs` 与 `CHANGELOG.md`**，本表只留当前组数 |
+| 客户端 | **`src/dsh/client/client.js` 5028 行**（V1.5 重写 −878 行）· bundle `dist/client.js` **313823 字节**（source hash `897c885683949b96`）· `src/core/` **35 个模块 14723 行** · `src/storage/` **8 个 1704 行** · 客户端 `require` **11 支**。逐版增量与历史口径见 `CHANGELOG.md` |
+| 各版内容 | **不在本表复述**：逐条见 `CHANGELOG.md` 的对应小节（`## 1.6.0` / `## 1.4.0` / `## 1.3.0` … / `## 0.10.0`），发布实录见 `docs/RELEASE.md` §6.0.x。**本表只保留当前事实。**
+| 宿主机面 | **13 条路由**，`src/dsh/host/index.js` **2164 行**（V1.6 给既有 `/skill-trace/catalog` 加 `?sort=recent` 与 `usage`，+29 行；V1.4 新增五个 `trigger-*` 动作、**路由一字未增**（全部挂在既有的第 13 条 `POST /skill-trace/evaluation` 上）；`1.3.0` 口径是 2002 行，由 V1.3 新增只读工具 `skill_review` 的 `ctx.inject(['tools'], …)` 注册、并为每个 agent 装一条 `context:skill-review` 系统提示节，与路由可用性解耦，**路由一字未增**；`1.2.0` 口径是 1844 行。第 13 条是 V1.0 的 `POST /skill-trace/evaluation`，第 12 条是 v0.9.1 的 `POST /skill-trace/modify`；`0.10.0` 口径是 12 条 / 1625 行，`0.8.0` 口径是 11 条 / 1292 行）。全部由守卫按字面钉住（`docs/ARCHITECTURE.md` §Host surface） |
 | 运行时依赖 | **`dependencies` 为空**；`devDependencies` 只有 `esbuild`；`peerDependencies` 只有可选的 `@deepseek-ai/dsh-llm`（翻译用） |
 | 当前信息架构 | **SDD v0.6**：一级页面收敛为「本次 Skill」「已安装 Skill」，运行流程 / 运行图谱 / 收据页 / 上下文检查器 / 学习工作台 / 备份导出**已删除**（删除记录见 `docs/ARCHITECTURE.md` 末节）。v0.7 **没有新增一级 / 二级页面** |
 | 详情页结构 | **V1.1 起详情页是「左侧详情导航 + 右侧当前模块」**，不再是一条纵向长页面。九个模块（守卫按 `MODULE_CONTENT` 的**映射**逐项钉住，不再钉纵向顺序）：**`Skill 框架`（默认打开）** / **`Skill 证据`（V1.2 新增，id 是 `evidence-model`，紧跟框架之后）** / `Skill 验收` / `Skill 评测` / `步骤证据` / `本次运行逻辑` / `本次修改对比` / `Definition`（事实列：身份 + 定义 + repository）/ `SKILL.md`。默认入口只是默认值：点「Skill 验收」立即显示验收，点「SKILL.md」立即显示原始文档。`Skill 框架` = **五个区域各自独立成卡**（`st-fw-region`；结构地图与细节预览并排成对 `st-fw-pair`、**两列等高**）：**蓝图（阅读路径：五站 WHY → WHEN → HOW → WITH → RESULT，每站一句「它回答什么」，缺站写「未声明」）/ 结构地图（**八格**，只画真的命中的角色；认不出角色的章节不占格、改在末尾走一行一节的轻列表，选中格是组件内 state）/ 细节预览（只渲染选中那一格的小节，默认前三节 + 按钮上那句「还有 N 个章节」）** + 声明流程（步骤只被标注、不被构造；没有声明流程时直说「不制造运行流程图」）+ 渐进披露（六段各带序号与一句说明；声明引用默认只列 6 条、可展开；分层取自核心层 `tiers`；读数块「有读取证据 / 声明引用」）——**全部来自 `SKILL.md` 的结构化解析，不是 Runtime Flow**；「Skill 评测」承载 Evaluation Case / Run / Comparison / Runtime Evidence，**同一个 Case、条件逐项提出、逐条对照、不给分、不排序、不画趋势**。「Skill 证据」是 V1.2 的只读证据视图（三态 / 四段链 / 三条边界 / 五类对象的证据状态表 / 漂移三态 / 可复核的 Evidence JSON 导出，**不给分、不排名、不聚合、不调模型**）。V1.2 第三件事起，**其余详情模块也各自成卡**（`Skill 验收` 三张 / `Skill 证据` 六张 / `Skill 评测` 抬头 + 七张 / `本次修改对比` 五张），**选中态一律中性底色**（亮色淡灰、暗色浅黑，不借强调色与警告色）。`MODULE_CONTENT` 定义在 `const DETAIL_MODULES = [` 与 `function DetailNav(` 之间 |
-| 已安装列表顺序 | v0.9.2：按**加入本机的时间**（Skill 目录的 birthtime）倒序，读不到时间的按名称排在最后；规则名 `added-desc-then-name` 随 `ordering.rule` 下发，客户端只念不排。卡片上**只说例外**：日期只到 `MM-DD`（跨年才带年份、不显示时:分），有血缘才多一行 `复刻自 X`，默认成立的调用方式与 `filesystem` **一个字都不写**（`FR-ORD-*`，例外规则见 `FR-ORD-013`） |
+| 已安装列表顺序 | v0.9.2：按**加入本机的时间**（Skill 目录的 birthtime）倒序，读不到时间的按名称排在最后；规则名 `added-desc-then-name` 随 `ordering.rule` 下发，客户端只念不排。**v1.6**：`/skill-trace/catalog?sort=recent` 走 `recent-load-desc-then-added`（没有加载记录的排最后），`usage:{loadCount,lastLoadedAt}` 是只读聚合 —「加载 N 次 · 上次 MM-DD」/「本机无加载记录」，默认排序不变，**排序不是排行**。卡片上**只说例外**：日期只到 `MM-DD`（跨年才带年份、不显示时:分），有血缘才多一行 `复刻自 X`，默认成立的调用方式与 `filesystem` **一个字都不写**（`FR-ORD-*`，例外规则见 `FR-ORD-013`） |
 | v0.7 新能力 | 已安装卡片可点进详情 · 中文阅读版落盘（`GET`/`DELETE /skill-trace/translation`） · 复刻 Skill（`POST /skill-trace/clone`） |
 
 ---
@@ -52,7 +52,7 @@
 
 v0.6 之后的三轮改动都有一条同样的判据：**界面上说的每一句话，要么来自 `SKILL.md` 的声明，要么来自本次会话确实观察到的事实**，两者不许互相推导。
 
-- **逐版内容不在本文件复述**：`0.6.0` → `1.4.0` 每一版做了什么，见 `CHANGELOG.md` 的对应小节；发布实录（发布提交 / tag 对象 / npm `gitHead` / CI run）见 `docs/RELEASE.md` §6.0.x。**下面只留还生效的判据。**
+- **逐版内容不在本文件复述**：`0.6.0` → `1.6.0` 每一版做了什么，见 `CHANGELOG.md` 的对应小节；发布实录（发布提交 / tag 对象 / npm `gitHead` / CI run）见 `docs/RELEASE.md` §6.0.x。**下面只留还生效的判据。**
 
 **下次动手前的判据**：如果一个新的展示元素需要模型调用来「总结」Skill 的结构，**就不要做**（§6.8）。如果它需要在界面上说「已执行 / 已完成 / 已加载 / 已读取」，**就不要做**（§6.7）。
 
@@ -76,7 +76,7 @@ v0.6 之后的三轮改动都有一条同样的判据：**界面上说的每一�
    - 查历史规格 → `docs/archive/`（**是历史，不是权威**）
    - 要发版 → `docs/RELEASE.md`（**照做，不要凭记忆**）
 
-> 只改代码的话，最少读 **1 → 3**。改之前先 `npm test`（**`1.4.0` 发布口径 740 项**；`1.3.0` 是 690 项，`1.2.0` 是 662 项，`1.1.0` 是 643 项，`1.0.0` 是 636 项。必须全绿）。
+> 只改代码的话，最少读 **1 → 3**。改之前先 `npm test`（**`1.6.0` 发布口径 747 项**；`1.4.0` 是 740 项，`1.3.0` 是 690 项，`1.2.0` 是 662 项，`1.1.0` 是 643 项，`1.0.0` 是 636 项。必须全绿）。
 
 ---
 
@@ -141,7 +141,7 @@ curl -s "http://127.0.0.1:3080/skill-trace/catalog?sessionId=probe"
 
 ### 6.3 守卫是合同，不是文档
 
-`npm run verify` 的 **40 组**断言全是**源码文本层**的：它们钉住路由字面、必须出现在界面里的句子、不许出现的词、CSS 的数值区间、组件的顺序。**改文案或挪组件都可能让守卫红**，这是设计而不是阻碍——每一条红都对应一次真实事故。
+`npm run verify` 的 **41 组**断言全是**源码文本层**的：它们钉住路由字面、必须出现在界面里的句子、不许出现的词、CSS 的数值区间、组件的顺序。**改文案或挪组件都可能让守卫红**，这是设计而不是阻碍——每一条红都对应一次真实事故。
 
 守卫的写法有两条纪律，改守卫时同样适用：
 
@@ -329,8 +329,8 @@ SKILL.md → Definition → Framework → 声明流程 → 运行证据只能标
 cd "$(git rev-parse --show-toplevel)"   # 仓库根（本仓库根就是插件包根）
 
 node --check src/dsh/client/client.js   # 改过 CSS/客户端源码先过这一关
-npm test                                # 必须 740 全绿（pretest 会重建 dist）
-npm run verify                          # 必须 40 组 OK
+npm test                                # 必须 747 全绿（pretest 会重建 dist）
+npm run verify                          # 必须 41 组 OK
 ```
 
 改界面的，再加一层：`01_重构方案/render-harness/`（本地，不发布）用**真实客户端 bundle + 真实会话载荷**截图核对。
@@ -398,7 +398,8 @@ npm run verify                          # 必须 40 组 OK
 | `test/trigger-evaluation-route.test.mjs` | V1.4 路由缝：`caseId` 由宿主算、**浏览器提交的观察不算数**、显式调用降级、`not-observed` 的两个前提、落盘无会话标识、动作名不认识（10 项） |
 | `test/trigger-evaluation-store.test.mjs` | V1.4 落盘面：`trigger-suites/` 与 `trigger-runs/` 隔离、禁字段深扫、三态与限制闭集拒收、fail-soft、上限、删用例带走观察（7 项） |
 | `test/skill-review-tool.test.mjs` | V1.3 工具面：宿主 `ctx.inject(['tools'], …)` 注册、只读边界、失败返回信封、第二条引导通道（`systemPrompt.section` 随工具可见性同生共死）（14 项） |
-| `scripts/verify-project.mjs` | **40 组**源码文本守卫（见 §6.3）。V1.4 加第 40 组 `SKILL_TRIGGER_EVALUATION_OK`；V1.3 加第 39 组 `SKILL_REVIEW_TOOL_OK`；V1.2 加第 32–38 组 `SKILL_EVIDENCE_*`；V1.1 加第 31 组 `SKILL_STANDARD_ALIGNMENT_OK`。**逐组含义看源码，本文不复述** |
+| `test/installed-usage.test.mjs` | V1.6 已安装列表的加载读数：`buildInstalledUsageIndex` 只数 `loaded`、`recent-load-desc-then-added` 与 `?sort=recent` 路由缝、无记录写「本机无加载记录」（**7 项**，含 1 项渲染烟测） |
+| `scripts/verify-project.mjs` | **41 组**源码文本守卫（见 §6.3）。V1.6 加第 41 组 `INSTALLED_USAGE_OK`；V1.4 加第 40 组 `SKILL_TRIGGER_EVALUATION_OK`；V1.3 加第 39 组 `SKILL_REVIEW_TOOL_OK`；V1.2 加第 32–38 组 `SKILL_EVIDENCE_*`；V1.1 加第 31 组 `SKILL_STANDARD_ALIGNMENT_OK`。**逐组含义看源码，本文不复述** |
 
 ---
 
@@ -432,8 +433,8 @@ npm run verify                          # 必须 40 组 OK
 │   └── publish-npm.yml       ← npm 发布（OIDC trusted publishing，见 docs/RELEASE.md §5.2）
 ├── scripts/
 │   ├── build-client.mjs      ← esbuild 打包
-│   └── verify-project.mjs    ← 40 组守卫
-├── test/                     ← 740 项
+│   └── verify-project.mjs    ← 41 组守卫
+├── test/                     ← 747 项
 └── 01_重构方案/              ← 本地过程目录，**.gitignore 排除，不发布**（入口：其中 `README.md`）
 ```
 

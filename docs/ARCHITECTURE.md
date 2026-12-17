@@ -1200,8 +1200,35 @@ Released 2026-10-11, measured 2026-10-11: `npm test` is **690 tests**, and `npm 
 
 **No new route, page, module or dependency.** The five `trigger-*` actions ride the existing `POST /skill-trace/evaluation`; the route count stays thirteen.
 
-### Worktree numbers
+### Release numbers
 
-Measured 2026-10-11 on the working tree: `npm test` is **740 tests** and `npm run verify` is **40 groups** — the fortieth is `SKILL_TRIGGER_EVALUATION_OK`. Client `src/dsh/client/client.js` **5906 lines** (was 5400), `dist/client.js` **325620 bytes** (source hash `c272c34814bced72`). Host `src/dsh/host/index.js` **2135 lines** (was 2002) with the route count **unchanged at thirteen**. `src/core/` is **35 modules / 14634 lines** (the new `skill-trigger-evaluation.mjs` has **no imports at all**); `src/storage/` is **8 files / 1704 lines** (the new `trigger-evaluation-store.mjs`). The client `require` list grew from ten core modules to **eleven**.
+Released 2026-10-12 (measured 2026-10-11): `npm test` is **740 tests** and `npm run verify` is **40 groups** — the fortieth is `SKILL_TRIGGER_EVALUATION_OK`. Client `src/dsh/client/client.js` **5906 lines** (was 5400), `dist/client.js` **325620 bytes** (source hash `c272c34814bced72`). Host `src/dsh/host/index.js` **2135 lines** (was 2002) with the route count **unchanged at thirteen**. `src/core/` is **35 modules / 14634 lines** (the new `skill-trigger-evaluation.mjs` has **no imports at all**); `src/storage/` is **8 files / 1704 lines** (the new `trigger-evaluation-store.mjs`). The client `require` list grew from ten core modules to **eleven**.
 
 **What v1.4 is not**: not a runner (no session, no prompt sent, no second agent, no model call), not a judge (the renderer cannot submit an observation), not a scorer or ranker, not a new page or detail module, and not a new route or dependency.
+
+
+## V1.5 — Surface Refresh (released `1.6.0`, 2026-12-18)
+
+**Released 2026-12-18 as part of `1.6.0`** (`package.json` reads `1.6.0`, tag `v1.6.0`; npm's `beta` and `latest` both point at `1.6.0`). **Presentation only** — the host and `src/core/` were not touched by V1.5, the route count stayed thirteen, and no page or detail module was added or removed.
+
+- **A new visual language** (`design.md` v3.0 / v5.0): ten type sizes collapse to six (17 / 14 / 13 / 12.5 / 11.5 / 10.5), seven corner radii collapse to three (6 / 8 / 12, overlays 16), `1px solid` drops from 84 declarations to ≤24 and lives only on controls and dividers, hover changes only the background. **One focus surface** — the detail's right column went from five bordered cards to one surface with five sections; blueprints use vertical dividers; status is a 6px dot plus neutral text; the two list pages are row-shaped (icon tile + name + one-line description + meta, a `›` on hover).
+- **Narrow widths** (≤980 / ≤560): the detail collapses to one column with the nav as a horizontally scrollable strip; the blueprint goes 5 → 2 → 1 columns and the structure map 3 → 2 → 1; the back button no longer overflows at 390px.
+- **Comments moved out of the code**: 77 long comment blocks (618 lines), 49 CSS multi-line comments and 273 explanatory single-line comments now live in **`docs/CLIENT-NOTES.md`** (new, 1879 lines). Code keeps a one-line summary plus an anchor.
+- **Dead code and duplicate CSS**: 14 unused icons, 3 dead tokens, 1 orphan string and 4 CSS-only rules removed; same-name CSS rules merged. Client `src/dsh/client/client.js` **5906 → 5028 lines**, CSS **891 → 670 lines**; `dist/client.js` **325620 → 313823 bytes** (source hash `c272c34814bced72` → `897c885683949b96`).
+
+**What v1.5 is not**: not a business-logic change, not an IA change, not a new route, page, module or dependency, and not a change to the evidence vocabulary (the three states, the limitation sentences and the bilingual copy are all still there).
+
+## V1.6 — Installed Skills: cross-session load readout (released `1.6.0`, 2026-12-18)
+
+**Released 2026-12-18** as the other half of `1.6.0`. It answers the user's question — *can Skill Insight record how many times a Skill was used and when it was last used?* — **from receipts that already existed**: the host's `/skill-trace/catalog` now aggregates the local receipt store per `skillName` into `usage: { loadCount, lastLoadedAt }` (only `traceEvents[].status === 'loaded'` counts; the time is `resolvedAt ?? requestedAt`).
+
+- **`src/core/installed-view.mjs`**: `buildInstalledUsageIndex(receipts)` (pure, zero dependencies), `INSTALLED_RECENT_ORDERING_RULE = 'recent-load-desc-then-added'`, `INSTALLED_SORT_MODES`; `buildInstalledView({ …, usageByName, sort })` gains `ordering.mode / usageKnown / usageUnknown` and the `usage` projection (whitelist: `loadCount`, `lastLoadedAt` — no `sessionId`).
+- **`src/dsh/host/index.js`**: `/skill-trace/catalog?sort=recent`; the aggregate is cached for 30 seconds in memory and invalidated by every `syncReceipt` (260 receipts ≈ 117 MB, a full scan ≈ 0.5 s). Host **2135 → 2164 lines**, still **13 routes** and still **no new route**.
+- **Client**: the installed row's meta line leads with `加载 N 次 · 上次 MM-DD` and says `本机无加载记录` when there is none (**not** "never used"); a sort toggle sits next to the ordering note. The default ordering is still v0.9.2's `added-desc-then-name`; `sort=recent` puts Skills without a load record last.
+- **PRD**: `FR-SKL-016` added; `FR-SKL-010` allows the local-receipt aggregate; `FR-SKL-011` says "sorting is not ranking".
+
+### Release numbers
+
+Released 2026-12-18, measured 2026-12-17: `npm test` is **747 tests** and `npm run verify` is **41 groups** — the forty-first is `INSTALLED_USAGE_OK`. Client `src/dsh/client/client.js` **5028 lines**, `dist/client.js` **313823 bytes** (source hash `897c885683949b96`). Host `src/dsh/host/index.js` **2164 lines** with the route count **unchanged at thirteen**. `src/core/` is **35 modules / 14723 lines**; `src/storage/` is **8 modules / 1704 lines** (unchanged). `dependencies` is still empty; `peerDependencies` is still only the optional `@deepseek-ai/dsh-llm`.
+
+**What v1.6 is not**: not new collection (it only reads receipts that already existed), not a score or a ranking, not a claim that "no record" means "never used", and not a new route, page, module or dependency. `scripts/build-client.mjs` now writes its progress lines to **stderr** — `npm pack --json` writes its JSON to stdout, and the three progress lines were poisoning it (ledger B32).

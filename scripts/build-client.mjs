@@ -168,7 +168,9 @@ export function shippedBundleIsFresh() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { out, bytes, hash, externals } = await writeClientBundle()
-  console.log(`built ${CLIENT_OUTPUT} (${(bytes / 1024).toFixed(0)} KB)`)
-  console.log(`  source hash : ${hash}`)
-  console.log(`  externals   : ${externals.join(', ') || '(none)'}`)
+  // 日志一律走 stderr：prepack 会调这个脚本，而 `npm pack --json` 的结构化结果在 stdout 上。
+  // 往 stdout 写给人看的三行会把 JSON 污染成解析失败 —— 包内容判据整节「没查」（台账 B32）。
+  console.error(`built ${CLIENT_OUTPUT} (${(bytes / 1024).toFixed(0)} KB)`)
+  console.error(`  source hash : ${hash}`)
+  console.error(`  externals   : ${externals.join(', ') || '(none)'}`)
 }
