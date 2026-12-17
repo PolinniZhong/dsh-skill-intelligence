@@ -153,6 +153,8 @@ gh release create v1.6.0 \
   --notes-file <(sed -n '/^## 1.6.0/,/^## 1.4.0/p' CHANGELOG.md | sed '$d')
 ```
 
+> ⚠️ **2026-12-18 实测**：`gh release create` 可能回 `HTTP 500`，但 Release **其实已经建好** —— 先 `gh release view vX.Y.Z --json tagName,isDraft,publishedAt` 再决定要不要重试（重试只会得到 `422 Release.tag_name already exists`）。回填的 `publishedAt` 按 view 回来的值写。
+
 正文直接从 CHANGELOG 取该版本段落，**不要另写一份**——两份说明一定会漂移。
 **正式版不带 `--prerelease`**；只有 `0.4.0-beta.x` 那种预发布版才带。
 
