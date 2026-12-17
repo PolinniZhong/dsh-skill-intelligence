@@ -18,7 +18,7 @@ DSH event stream
                       └─ Evidence           declared steps ↔ scoped runtime evidence
 
 DSH Skill registry (read live, never persisted)
-  ├─ GET /installed   → what this environment can discover, newest arrival first (never reads the receipt)
+  ├─ GET /installed   → what this environment can discover, newest arrival first, or by recent load (v1.6)
   └─ GET /skills · GET /skill · GET /definition · POST /translate
        └─ Client pages: 本次 Skill · 已安装 Skill ──→ Skill Detail
 ```
@@ -236,14 +236,14 @@ The key is `skillName` + `sourceSha256` + `targetLanguage` and **does not includ
 {schemaVersion:1, scope:'installed-skills', query,
  coverage:'complete'|'incomplete'|'unknown', observedAt,
  totalCount, skillCount, skills,
- ordering:{rule, addedAtKnown, addedAtUnknown}, limitations}
+ ordering:{rule, mode, addedAtKnown, addedAtUnknown, usageKnown, usageUnknown}, limitations}
 ```
 
-Each skill is `{name, description, provider, invocation:{modelInvocable,userInvocable}, addedAt, lineage}` — a whitelist projection, so a field the host adds later does not silently flow to the client. `addedAt` is a number or `null`, `lineage` is `{sourceSkillName, createdAt}` or `null`, and `sourceFingerprint` is deliberately absent: no card renders it, no search filters on it, and an unread hash in an outbound projection eventually gets used as if it meant something.
+Each skill is `{name, description, provider, invocation:{modelInvocable,userInvocable}, addedAt, lineage}` (v1.6 adds optional `usage:{loadCount,lastLoadedAt}`) — a whitelist projection, so a field the host adds later does not silently flow to the client. `addedAt` is a number or `null`, `lineage` is `{sourceSkillName, createdAt}` or `null`, and `sourceFingerprint` is deliberately absent: no card renders it, no search filters on it, and an unread hash in an outbound projection eventually gets used as if it meant something.
 
 The `skills` array is **ordered by when each Skill arrived on this machine, newest first**, and the rule has a name rather than a description: `INSTALLED_ORDERING_RULE = 'added-desc-then-name'`, exported from the module and copied into `ordering.rule`. A Skill whose arrival time cannot be read sorts last, by name; two Skills with the same arrival time also fall back to name. `ordering.addedAtKnown` / `addedAtUnknown` are counted over the **whole catalog**, not the current search results — typing in the search box must not change how many Skills can state an arrival time. The four limitation codes and the reason the time is the directory's `birthtime` are in §V0.9.2; the client only reads this rule, it never re-sorts.
 
-The route **never reads the receipt**: what is installed on this machine has nothing to do with what a conversation happened to load. That is the same boundary `buildSessionSkillList(receipt, {lookup})` draws from the other side — the loaded list uses the registry only to describe names already loaded, never to discover members.
+Until v1.6 the route **never read the receipt**, because what is installed on this machine has nothing to do with what a conversation happened to load. From v1.6 it reads a **read-only aggregate** of the local receipt store to answer one extra question the user asked (2026-12-17): how often, and when last, was this installed Skill loaded. Only `status === 'loaded'` events contribute `{loadCount, lastLoadedAt}` per Skill; sessionIds are never carried out. The boundary that remains: the loaded list uses the registry only to describe names already loaded, never to discover members.
 
 It is named `/installed` rather than the SDD §16 name `/catalog` because the old `/catalog` route — the learning workbench's endpoint — still existed when it was added. That workbench is now gone, so the name is a deliberate deviation from the spec, kept because renaming it after the fact buys nothing; it is not a bug.
 

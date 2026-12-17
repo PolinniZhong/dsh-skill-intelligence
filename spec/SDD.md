@@ -784,7 +784,7 @@ definition-unavailable · bundle-unreadable · write-failed
 | `src/core/flow-evidence.mjs` | 126 | 证据词表五值、禁用词、标签（中文/英文） |
 | `src/core/runtime-fingerprint.mjs` | 110 | §31 的**保留结构**：slot 全为 `null`，不派生 |
 | `src/core/step-kind.mjs` | 88 | 步骤类型归类（inspect / edit / execute / delegate / consult / produce / plan / other） |
-| `src/core/installed-view.mjs` | 151 | 已安装列表投影与排序（V0.9.2，§20）：**不读收据**，白名单 `{name, description, provider, invocation}` 之外只加 `addedAt`（`number` 或 `null`）与 `lineage`（`{sourceSkillName, createdAt}` 或 `null`）；导出 `INSTALLED_ORDERING_RULE = 'added-desc-then-name'` / `projectInstalledSkill()` / `matchesInstalledQuery()` / `buildInstalledView()`；`ordering: {rule, addedAtKnown, addedAtUnknown}` 按**整个目录**计数；三个限制码 `added-at-unavailable` / `added-at-partial` / `lineage-unavailable`；**零 import**（客户端要 `require` 它） |
+| `src/core/installed-view.mjs` | 240 | 已安装列表投影与排序（V0.9.2，§20 + v1.6）：白名单 `{name, description, provider, invocation}` 之外加 `addedAt`（`number` 或 `null`）、`lineage`（`{sourceSkillName, createdAt}` 或 `null`）与 v1.6 的 `usage:{loadCount,lastLoadedAt}`；导出 `INSTALLED_ORDERING_RULE` / `INSTALLED_RECENT_ORDERING_RULE` / `projectInstalledSkill()` / `matchesInstalledQuery()` / `buildInstalledView()` / `buildInstalledUsageIndex()`；`ordering: {rule, mode, addedAtKnown, addedAtUnknown, usageKnown, usageUnknown}` 按**整个目录**计数；三个限制码 + v1.6 的 `usageByName`/`sort` 入参；**零 import**（客户端要 `require` 它） |
 | `src/core/skill-clone-path.mjs` | 70 | 复刻目标根决议（纯函数）+ 三种 `pathKind` 映射 |
 | `src/core/translation-cache.mjs` | 48 | 内存译文缓存：模块级 `Map`、`LIMIT = 8`、键含 `sessionId` |
 | `src/core/skill-runtime-logic.mjs` | 256 | 本次运行逻辑五段：阶段 ID、事实、limitations |
