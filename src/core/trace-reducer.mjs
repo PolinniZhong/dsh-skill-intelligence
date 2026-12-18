@@ -493,7 +493,19 @@ function observedStep(receipt, data) {
   return Number.isSafeInteger(receipt.activity?.currentStep) ? receipt.activity.currentStep : null
 }
 
-function withObservedActivity(receipt, event) {
+function uniqueObservedSteps(items) {
+  const seen = new Map()
+  return items.filter(({ turn, step }) => {
+    if (Number.isNaN(turn) || Number.isNaN(step)) return false
+    let steps = seen.get(turn)
+    if (!steps) seen.set(turn, steps = new Set())
+    if (steps.has(step)) return false
+    steps.add(step)
+    return true
+  })
+}
+
+function withObservedActivity(receipt, event, observeStep) {
   const data = event?.data ?? {}
   const type = event?.type
   const currentTurn = type === 'turn/end'
@@ -511,8 +523,8 @@ function withObservedActivity(receipt, event) {
     updatedAt: Number.isSafeInteger(event?.time) ? event.time : Date.now(),
     activity: {
       turns: addUniqueNumber(receipt.activity.turns, data.turn),
-      steps: type === 'step/start'
-        ? [...receipt.activity.steps, { turn: data.turn, step: data.step }].filter((item, index, all) => all.findIndex((other) => other.turn === item.turn && other.step === item.step) === index)
+      steps: observeStep && type === 'step/start'
+        ? uniqueObservedSteps([...receipt.activity.steps, { turn: data.turn, step: data.step }])
         : receipt.activity.steps,
       lastObservedSeq: Number.isSafeInteger(event?.seq) ? event.seq : receipt.activity.lastObservedSeq,
       currentTurn,
@@ -703,7 +715,11 @@ export function carriesSkillEvidence(event) {
 }
 
 export function reduceSessionEvent(source, event) {
-  let receipt = withObservedActivity(source, event)
+  return reduceObservedSessionEvent(source, event, true)
+}
+
+function reduceObservedSessionEvent(source, event, observeStep) {
+  let receipt = withObservedActivity(source, event, observeStep)
   const data = event?.data ?? {}
 
   if (event?.type === 'user/message') return reduceUserMessage(receipt, event)
@@ -790,11 +806,19 @@ export function reduceSessionEvent(source, event) {
 export function rebuildReceipt(sessionId, events, previous = null) {
   const manual = migrateReceipt(previous, sessionId)
   let receipt = emptyReceipt(sessionId, manual.createdAt)
-  for (const event of Array.isArray(events) ? events : []) receipt = reduceSessionEvent(receipt, event)
+  const steps = []
+  for (const event of Array.isArray(events) ? events : []) {
+    if (event?.type === 'step/start') {
+      const { turn, step } = event.data ?? {}
+      steps.push({ turn, step })
+    }
+    receipt = reduceObservedSessionEvent(receipt, event, false)
+  }
   const previousIdentities = new Map(manual.traceEvents.filter((trace) => trace.runtimeIdentity).map((trace) => [trace.eventId, trace.runtimeIdentity]))
   const traceEvents = receipt.traceEvents.map((trace) => previousIdentities.has(trace.eventId) ? { ...trace, runtimeIdentity: previousIdentities.get(trace.eventId) } : trace)
   return {
     ...receipt,
+    activity: { ...receipt.activity, steps: uniqueObservedSteps(steps) },
     traceEvents,
     humanAssessment: manual.humanAssessment ?? receipt.humanAssessment,
     outputReferences: Array.isArray(manual.outputReferences) ? manual.outputReferences : [],
